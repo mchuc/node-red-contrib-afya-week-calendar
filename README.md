@@ -141,6 +141,7 @@ states never overlap. Thermostats run on **batteries** and every command wakes t
 inject) is ended by a timer. **No tick, no change nodes.** Set your broker in **MQTT broker** and the devices in `ROOMS`
 (`radiator-1 … 4`, `remote-1`). The same flow with Polish labels:
 *Import → Examples → AFYA Week Calendar – ogrzewanie na stanach (PL)*.
+Also in the Node-RED flow library: [Heating with states – battery-friendly zigbee2mqtt thermostats](https://flows.nodered.org/flow/c7e691eeeac6499438dd4a1406c8658e).
 
 <details>
 <summary>Flow JSON – copy and import (Ctrl+I)</summary>
@@ -250,6 +251,7 @@ temperatury (kilka razy dziennie).
 gdy termostat sam zgłosi inną wartość; 15-minutowe dogrzewanie łazienki (pilot albo inject) kończy timer. **Bez ticka i bez
 węzłów change.** W Node-RED: *Import → Examples → AFYA Week Calendar – ogrzewanie na stanach (PL)* (wersja angielska:
 *heating with states (EN)*, różnią się tylko opisy). Ustaw swój broker w **Broker MQTT** i urządzenia w `ROOMS`.
+Także w bibliotece flow Node-RED: [Heating with states](https://flows.nodered.org/flow/c7e691eeeac6499438dd4a1406c8658e).
 
 ---
 
