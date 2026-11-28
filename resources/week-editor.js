@@ -3,13 +3,16 @@
  * (C) 2026 Marcin Chuć · MIT
  *
  * Works like the lane schedule of the Parkowa bowling app:
- *   - drag on the empty grid → paint an ON time (drag sideways = several days at once),
- *   - click on an empty place → dialog with exact times, more days, overnight,
+ *   - pick a state on the toolbar – only blocks of that state can be moved / stretched / edited,
+ *     the others are dimmed and the mouse goes through them,
+ *   - drag on the grid → paint the state (drag sideways = several days at once),
+ *   - click on an empty place → dialog with exact times, state, more days, overnight,
  *   - drag a block → move it (hold Shift = copy), top/bottom edge → stretch,
  *   - Ctrl/⌘ + click on a block → cut out one grid step, × → delete,
- *   - OFF mode (or hold Alt) → erase by dragging, click on a block deletes it,
+ *   - state 0 (basal) or hold Alt → erase by dragging, click on a block deletes it,
+ *   - painting over another state asks: cut at its edges, or paint over it,
  *   - day name → copy / paste / clear the day, Ctrl/⌘+Z / Ctrl/⌘+Shift+Z → undo / redo.
- * Needs AfyaWeekCore (week-core.js).
+ * Labels in English or Polish (AfyaWeekI18n). Needs AfyaWeekCore (week-core.js).
  */
 (function (root) {
   'use strict';
@@ -31,54 +34,26 @@
     return n;
   }
 
-  const TEMPLATE =
-    '<div class="awc-bar">' +
-    '  <span class="awc-modes">' +
-    '    <button type="button" class="red-ui-button red-ui-button-small awc-mode selected" data-mode="on" title="Paint ON times (drag on the grid)"><i class="fa fa-paint-brush"></i> ON</button>' +
-    '    <button type="button" class="red-ui-button red-ui-button-small awc-mode" data-mode="off" title="Erase – drag over ON times (or hold Alt)"><i class="fa fa-eraser"></i> OFF</button>' +
-    '  </span>' +
-    '  <select class="awc-snap" title="Grid – times snap to it"></select>' +
-    '  <span class="awc-gap"></span>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-undo" title="Undo (Ctrl/⌘+Z)"><i class="fa fa-undo"></i></button>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-redo" title="Redo (Ctrl/⌘+Shift+Z)"><i class="fa fa-repeat"></i></button>' +
-    '  <span class="awc-gap"></span>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-zoom-out" title="Smaller"><i class="fa fa-search-minus"></i></button>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-zoom-in" title="Bigger"><i class="fa fa-search-plus"></i></button>' +
-    '  <span class="awc-flex"></span>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-import" title="Import – paste an export or copy the week of another node"><i class="fa fa-clipboard"></i> Import</button>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-export" title="Export – copy the week (and settings) to another node"><i class="fa fa-share-square-o"></i> Export</button>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-more" title="More"><i class="fa fa-ellipsis-v"></i></button>' +
-    '  <button type="button" class="red-ui-button red-ui-button-small awc-help-btn" title="How to use it"><i class="fa fa-question"></i></button>' +
-    '</div>' +
-    '<div class="awc-help" hidden>' +
-    '  <div><b>Drag</b> on the grid – paint an ON time; drag sideways to paint <b>several days</b> at once.</div>' +
-    '  <div><b>Click</b> on an empty place – exact times, more days, overnight (22:00 → 06:00).</div>' +
-    '  <div><b>Drag a block</b> – move it · hold <kbd>Shift</kbd> – <b>copy</b> (also to another day).</div>' +
-    '  <div><b>Top / bottom edge</b> of a block – stretch · <b>click</b> a block – edit.</div>' +
-    '  <div><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + click on a block – cut out one grid step · <b>×</b> – delete.</div>' +
-    '  <div><b>OFF</b> mode or hold <kbd>Alt</kbd> – erase by dragging; a click deletes a block.</div>' +
-    '  <div><b>Day name</b> – copy / paste / copy to Mon–Fri / clear. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd> – undo.</div>' +
-    '  <div class="awc-help-legend"><span class="awc-lg awc-lg-fuzz"></span> random range ·' +
-    '    <span class="awc-lg awc-lg-real"></span> real times this week (with randomization) ·' +
-    '    <span class="awc-lg awc-lg-now"></span> now</div>' +
-    '</div>' +
-    '<div class="awc-scroll">' +
-    '  <div class="awc-head"><div class="awc-corner"></div></div>' +
-    '  <div class="awc-body">' +
-    '    <div class="awc-rail"></div>' +
-    '    <div class="awc-cols"></div>' +
-    '    <div class="awc-empty"><i class="fa fa-hand-pointer-o"></i><span>Drag on the grid to paint ON times<br>or click for exact times</span></div>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="awc-foot"><span class="awc-total"></span><span class="awc-flex"></span><span class="awc-foot-legend"></span></div>';
+  function rgba(hex, alpha) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h, 16);
+    return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + alpha + ')';
+  }
 
   function create(host, options) {
     const core = root.AfyaWeekCore;
+    const I = root.AfyaWeekI18n;
     const o = options || {};
+    const lang = () => (o.getLang && o.getLang()) || 'en';
+    const T = (k, v) => I.t(lang(), k, v);
+    const dShort = (d) => T('daysShort')[d];
+    const dLong = (d) => T('daysLong')[d];
+
     let days = core.normalize(o.days || core.emptyWeek());
     let snap = SNAPS.indexOf(Number(o.snap)) >= 0 ? Number(o.snap) : 15;
     let zoom = clamp(o.zoom === undefined ? 2 : Number(o.zoom), 0, ZOOMS.length - 1);
-    let mode = 'on';
+    let paint = 1; // active state, 0 = erase
+    let overlapChoice = null; // remembered answer: 'fit' | 'over'
     const undoStack = [];
     const redoStack = [];
     let g = null; // current gesture
@@ -93,7 +68,15 @@
     host.textContent = '';
     const box = el('div', 'awc');
     box.tabIndex = 0;
-    box.innerHTML = TEMPLATE;
+    box.innerHTML =
+      '<div class="awc-bar"></div>' +
+      '<div class="awc-help" hidden></div>' +
+      '<div class="awc-scroll">' +
+      '  <div class="awc-head"><div class="awc-corner"></div></div>' +
+      '  <div class="awc-body"><div class="awc-rail"></div><div class="awc-cols"></div><div class="awc-empty"></div></div>' +
+      '</div>' +
+      '<div class="awc-foot"><span class="awc-nowtxt"></span><span class="awc-flex"></span><span class="awc-total"></span>' +
+      '<span class="awc-foot-legend"></span></div>';
     host.appendChild(box);
     const q = (sel) => box.querySelector(sel);
     const scroll = q('.awc-scroll');
@@ -105,22 +88,47 @@
     tip.hidden = true;
     document.body.appendChild(tip);
 
-    const snapSel = q('.awc-snap');
-    SNAPS.forEach((m) => snapSel.appendChild(new Option(m === 60 ? 'grid 1 h' : 'grid ' + m + ' min', m)));
-    snapSel.value = snap;
-
     const heads = [];
     const colEls = [];
     for (let d = 0; d < 7; d++) {
-      const h = el('div', 'awc-dh', '<b>' + core.DAY_SHORT[d] + '</b><span class="awc-dh-h"></span><i class="fa fa-caret-down"></i>');
+      const h = el('div', 'awc-dh', '<b></b><span class="awc-dh-h"></span><i class="fa fa-caret-down"></i>');
       h.dataset.day = d;
-      h.title = core.DAY_NAMES[d] + ' – copy, paste, clear';
       head.appendChild(h);
       heads.push(h);
       const c = el('div', 'awc-col');
       c.dataset.day = d;
       cols.appendChild(c);
       colEls.push(c);
+    }
+
+    const btn = (act, icon, text, title) =>
+      '<button type="button" class="red-ui-button red-ui-button-small awc-b-' + act + '" data-act="' + act + '" title="' + esc(title) + '">' +
+      '<i class="fa fa-' + icon + '"></i>' + (text ? ' ' + esc(text) : '') + '</button>';
+
+    /** Toolbar, help and fixed texts in the current language. */
+    function texts() {
+      q('.awc-bar').innerHTML =
+        '<span class="awc-states"></span>' +
+        '<select class="awc-snap" title="' + esc(T('gridTitle')) + '">' +
+        SNAPS.map((m) => '<option value="' + m + '"' + (m === snap ? ' selected' : '') + '>' +
+          esc(m === 60 ? T('grid1h') : T('grid', { n: m })) + '</option>').join('') +
+        '</select><span class="awc-gap"></span>' +
+        btn('undo', 'undo', '', T('undo')) + btn('redo', 'repeat', '', T('redo')) + '<span class="awc-gap"></span>' +
+        btn('zoom-out', 'search-minus', '', T('zoomOut')) + btn('zoom-in', 'search-plus', '', T('zoomIn')) +
+        '<span class="awc-flex"></span>' +
+        btn('import', 'clipboard', T('import'), T('importTitle')) + btn('export', 'share-square-o', T('export'), T('exportTitle')) +
+        btn('more', 'ellipsis-v', '', T('more')) + btn('help', 'question', '', T('helpTitle'));
+      const help = q('.awc-help');
+      help.innerHTML = T('help').map((line) => '<div>' + line + '</div>').join('') +
+        '<div class="awc-help-legend"><span class="awc-lg awc-lg-fuzz"></span> ' + esc(T('legendRandom')) +
+        ' · <span class="awc-lg awc-lg-real"></span> ' + esc(T('legendReal')) +
+        ' · <span class="awc-lg awc-lg-now"></span> ' + esc(T('legendNow')) + '</div>';
+      if (!help.hidden) q('.awc-b-help').classList.add('selected');
+      empty.innerHTML = '<i class="fa fa-hand-pointer-o"></i><span>' + T('empty') + '</span>';
+      heads.forEach((h, d) => {
+        h.querySelector('b').textContent = dShort(d);
+        h.title = T('dayTitle', { day: dLong(d) });
+      });
     }
 
     const ppm = () => ZOOMS[zoom] / 60;
@@ -136,32 +144,91 @@
       const h = min / 60;
       return (Number.isInteger(h) ? h : h.toFixed(1)) + ' h';
     };
-    const dayRangeText = (d0, d1) =>
-      d0 === d1 ? core.DAY_SHORT[d0] : core.DAY_SHORT[d0] + '–' + core.DAY_SHORT[d1];
+    const dayRangeText = (d0, d1) => (d0 === d1 ? dShort(d0) : dShort(d0) + '–' + dShort(d1));
+
+    // ------------------------------------------------------------ states + colours
+
+    /** [{ name }] – index = state number (0 = basal). */
+    function states() {
+      const list = (o.getStates && o.getStates()) || [];
+      const out = [];
+      const n = Math.max(2, list.length, core.maxState(days) + 1);
+      for (let i = 0; i < n; i++) out.push({ name: (list[i] && list[i].name) || core.defaultStateName(i) });
+      return out;
+    }
+    const last15 = (arr, st) => arr[st] || arr[arr.length - 1];
+    const color = (st) => last15(core.STATE_COLORS, st); // pastel fill
+    const edge = (st) => last15(core.STATE_BORDERS, st); // deeper shade
+    const stateName = (st) => (states()[st] || { name: core.defaultStateName(st) }).name;
+    const swatch = (st) => '<span class="awc-dot" style="background:' + color(st) + ';border-color:' + edge(st) + '"></span>';
+    const stateLabel = (st) => swatch(st) + '<b>' + st + '</b> ' + esc(stateName(st));
+
+    function renderChips() {
+      const wrap = q('.awc-states');
+      const list = states();
+      if (paint >= list.length) paint = list.length - 1;
+      wrap.textContent = '';
+      list.forEach((st, i) => {
+        const b = el('button', 'red-ui-button red-ui-button-small awc-schip' + (i === paint ? ' selected' : ''),
+          (i === 0 ? '<i class="fa fa-eraser"></i> ' : swatch(i)) +
+            '<span class="awc-schip-n">' + i + '</span> <span class="awc-schip-t">' + esc(st.name) + '</span>');
+        b.type = 'button';
+        b.dataset.state = i;
+        b.title = (i === 0 ? T('state0Title', { name: st.name }) : T('stateTitle', { n: i, name: st.name })) +
+          (i < 10 ? T('keyHint', { n: i }) : '');
+        if (i === paint) {
+          b.style.setProperty('--awc-chip', i === 0 ? '#F3C1C0' : color(i));
+          b.style.setProperty('--awc-chip-edge', i === 0 ? '#D86F6F' : edge(i));
+        }
+        wrap.appendChild(b);
+      });
+      if (o.onAddState && list.length <= core.MAX_STATE) {
+        const add = el('button', 'red-ui-button red-ui-button-small awc-schip awc-schip-add', '<i class="fa fa-plus"></i>');
+        add.type = 'button';
+        add.dataset.act = 'add-state';
+        add.title = T('addState');
+        wrap.appendChild(add);
+      }
+    }
+
+    function selectState(i) {
+      paint = clamp(i, 0, states().length - 1);
+      render();
+    }
 
     // ------------------------------------------------------------ rendering
 
-    function segEl(d, s, e) {
+    function segEl(d, s, e, st, many) {
       const n = el('div', 'awc-seg');
       n.dataset.day = d;
       n.dataset.s = s;
       n.dataset.e = e;
-      placeSeg(n, s, e);
-      if (s === 0 && days[(d + 6) % 7].some((r) => r[1] === DAY)) n.classList.add('awc-cont-top');
-      if (e === DAY && days[(d + 1) % 7].some((r) => r[0] === 0)) n.classList.add('awc-cont-bot');
-      n.title = hm(s) + '–' + hm(e) + ' · ' + core.duration(e - s) + '\nDrag: move · Shift: copy · edges: stretch · click: edit';
+      n.dataset.state = st;
+      n.style.borderLeftColor = edge(st);
+      n.style.background = color(st);
+      n.style.setProperty('--awc-edge', edge(st));
+      if (paint !== 0 && st !== paint) n.classList.add('awc-seg-dim');
+      if (paint !== 0 && st === paint) n.classList.add('awc-seg-active');
+      placeSeg(n, s, e, st, many);
+      const prev = days[(d + 6) % 7];
+      const next = days[(d + 1) % 7];
+      if (s === 0 && prev.some((r) => r[1] === DAY && r[2] === st)) n.classList.add('awc-cont-top');
+      if (e === DAY && next.some((r) => r[0] === 0 && r[2] === st)) n.classList.add('awc-cont-bot');
+      n.title = stateName(st) + ' (' + st + ') · ' + hm(s) + '–' + hm(e) + ' · ' + core.duration(e - s) + '\n' +
+        (st === paint ? T('segHint') : T('segPick', { n: st }));
       return n;
     }
 
-    function placeSeg(n, s, e) {
+    function placeSeg(n, s, e, st, many) {
       const k = ppm();
       const h = (e - s) * k;
       n.style.top = s * k + 'px';
       n.style.height = Math.max(h, 3) + 'px';
+      const second = many ? esc(stateName(st)) : core.duration(e - s);
       n.innerHTML =
         (h >= 12 ? '<span class="awc-seg-t">' + hm(s) + '–' + hm(e) + '</span>' : '') +
-        (h >= 26 ? '<span class="awc-seg-d">' + core.duration(e - s) + '</span>' : '') +
-        '<button type="button" class="awc-x" title="Delete" tabindex="-1">×</button>' +
+        (h >= 26 ? '<span class="awc-seg-d">' + second + '</span>' : '') +
+        '<button type="button" class="awc-x" title="' + esc(T('delete')) + '" tabindex="-1">×</button>' +
         '<span class="awc-h awc-h-top"></span><span class="awc-h awc-h-bot"></span>';
     }
 
@@ -183,10 +250,12 @@
     function render() {
       const k = ppm();
       const pxh = ZOOMS[zoom];
+      const list = states();
+      const many = list.length > 2;
       box.style.setProperty('--awc-pxh', pxh + 'px');
       q('.awc-body').style.height = 24 * pxh + 'px';
-      box.classList.toggle('awc-mode-off', mode === 'off');
-      box.querySelectorAll('.awc-mode').forEach((b) => b.classList.toggle('selected', b.dataset.mode === mode));
+      box.classList.toggle('awc-mode-off', paint === 0);
+      renderChips();
 
       rail.textContent = '';
       const every = pxh < 24 ? 2 : 1;
@@ -197,19 +266,20 @@
       }
 
       const p = preview();
-      const now = new Date();
-      let wc = null;
+      const now = o.now ? o.now() : new Date();
+      let cur = null; // evaluation now (with randomization)
       try {
-        wc = core.wallClock(now, p.tz);
+        cur = core.evaluate(days, p, now);
       } catch (e) {
-        wc = null;
+        cur = null;
       }
+      const wc = cur ? cur.wc : null;
       const plan = p.randomize > 0 ? core.edges(days, p.randomize) : null;
       const fuzz = [[], [], [], [], [], [], []];
       if (plan) {
-        for (const edge of plan.list) {
-          if (!edge.max) continue;
-          for (const [d, s, e] of weekPieces(edge.at - edge.max, edge.at + edge.max + 1)) fuzz[d].push([s, e]);
+        for (const ed of plan.list) {
+          if (!ed.max) continue;
+          for (const [d, s, e] of weekPieces(ed.at - ed.max, ed.at + ed.max + 1)) fuzz[d].push([s, e]);
         }
       }
 
@@ -219,7 +289,11 @@
         col.classList.toggle('awc-today', !!today);
         heads[d].classList.toggle('awc-today', !!today);
         heads[d].querySelector('.awc-dh-h').textContent = hoursText(core.dayMinutes(days[d]));
-        for (const [s, e] of days[d]) col.appendChild(segEl(d, s, e));
+        for (const [s, e, st] of days[d]) {
+          const n = segEl(d, s, e, st, many);
+          if (today && wc.minute >= s && wc.minute < e) n.classList.add('awc-seg-now');
+          col.appendChild(n);
+        }
         for (const [s, e] of fuzz[d]) {
           const f = el('div', 'awc-fuzz');
           f.style.top = s * k + 'px';
@@ -227,32 +301,51 @@
           col.appendChild(f);
         }
         if (plan) {
-          for (const [s, e] of core.dayPreview(days, p, now, d)) {
+          for (const [s, e, st] of core.dayPreview(days, p, now, d)) {
             const r = el('div', 'awc-real');
             r.style.top = s * k + 'px';
             r.style.height = Math.max((e - s) * k, 2) + 'px';
-            r.title = 'This week really: ' + hm(s) + '–' + hm(e);
+            r.style.background = edge(st);
+            r.title = T('realTitle', { name: stateName(st), r: hm(s) + '–' + hm(e) });
             col.appendChild(r);
           }
         }
         if (today) {
-          const n = el('div', 'awc-now', '<span>' + wc.hhmm + '</span>');
+          const n = el('div', 'awc-now', '<span>' + swatch(cur.level) + wc.hhmm + '</span>');
           n.style.top = wc.minute * k + 'px';
           col.appendChild(n);
         }
       });
 
+      // now: time · state · how long it still lasts
+      const nowTxt = q('.awc-nowtxt');
+      if (cur) {
+        const rest = cur.next
+          ? T('left', { t: I.remaining(lang(), Math.ceil(cur.next.inMinutes - 1e-6)) })
+          : cur.level > 0 ? T('always') : T('nothing');
+        nowTxt.innerHTML = '<b>' + esc(T('now')) + '</b> ' + wc.hhmm + ' · ' + swatch(cur.level) + '<b>' + esc(stateName(cur.level)) + '</b>' +
+          (many ? ' (' + cur.level + ')' : '') + ' · ' + esc(rest);
+      } else nowTxt.textContent = '';
+
       const total = core.totalMinutes(days);
       empty.hidden = total > 0;
-      q('.awc-total').innerHTML =
-        '<b>' + hoursText(total) + '</b> a week · ' + Math.round((total / core.WEEK) * 100) + ' % ON';
+      if (many) {
+        const per = core.stateMinutes(days);
+        q('.awc-total').innerHTML = list
+          .map((st, i) => (i === 0 || per[i] ? '<span class="awc-tot">' + swatch(i) + esc(st.name) + ' <b>' + hoursText(per[i] || 0) + '</b></span>' : ''))
+          .filter(Boolean)
+          .join('');
+      } else {
+        q('.awc-total').innerHTML = swatch(1) + '<b>' + hoursText(total) + '</b> ' + esc(list[1].name) + ' ' + esc(T('aWeek')) + ' · ' +
+          Math.round((total / core.WEEK) * 100) + ' %';
+      }
       q('.awc-foot-legend').innerHTML = plan
-        ? '<span class="awc-lg awc-lg-fuzz"></span> ±' + p.randomize + ' min · <span class="awc-lg awc-lg-real"></span> this week'
+        ? '<span class="awc-lg awc-lg-fuzz"></span> ±' + p.randomize + ' min · <span class="awc-lg awc-lg-real"></span> ' + esc(T('thisWeek'))
         : '';
-      q('.awc-undo').disabled = !undoStack.length;
-      q('.awc-redo').disabled = !redoStack.length;
-      q('.awc-zoom-out').disabled = zoom === 0;
-      q('.awc-zoom-in').disabled = zoom === ZOOMS.length - 1;
+      q('.awc-b-undo').disabled = !undoStack.length;
+      q('.awc-b-redo').disabled = !redoStack.length;
+      q('.awc-b-zoom-out').disabled = zoom === 0;
+      q('.awc-b-zoom-in').disabled = zoom === ZOOMS.length - 1;
     }
 
     // ------------------------------------------------------------ changes + history
@@ -288,6 +381,25 @@
       if (o.onChange) o.onChange(days);
     }
 
+    /**
+     * Puts a state on pieces [{ d, s, e }] of `base`. When other states are in the way, asks:
+     * cut at their edges (fit) or paint over them (over).
+     */
+    function place(base, pieces, state) {
+      const hits = [];
+      for (const p of pieces) {
+        for (const c of core.conflicts(base, p.d, p.s, p.e, state)) hits.push({ d: p.d, s: c[0], e: c[1], st: c[2] });
+      }
+      const apply = (mode) => {
+        let next = base;
+        for (const p of pieces) next = core.paint(next, p.d, p.s, p.e, state, mode);
+        commit(next);
+      };
+      if (!hits.length || state === 0) return apply('over');
+      if (overlapChoice) return apply(overlapChoice);
+      askOverlap(hits, pieces, state, apply);
+    }
+
     // ------------------------------------------------------------ pointer helpers
 
     function locate(x, y) {
@@ -301,16 +413,18 @@
 
     const segAt = (d, raw) => days[d].find(([s, e]) => raw >= s && raw < e) || null;
 
-    function showTip(html, kind) {
+    function showTip(html, kind, tint) {
       if (!last) return;
       tip.innerHTML = html;
       tip.className = 'awc-tip awc-tip-' + (kind || 'on');
+      tip.style.background = tint || '';
       tip.hidden = false;
       const x = Math.min(last.x + 16, window.innerWidth - tip.offsetWidth - 6);
       tip.style.left = x + 'px';
       tip.style.top = last.y - 8 + 'px';
     }
     const hideTip = () => { tip.hidden = true; };
+    const tint = (st) => (st ? edge(st) : '');
 
     function clearDrafts() {
       box.querySelectorAll('.awc-draft, .awc-ghost').forEach((n) => n.remove());
@@ -347,15 +461,17 @@
         const r = paintRange(g);
         clearDrafts();
         for (let d = r.d0; d <= r.d1; d++) {
-          const n = el('div', 'awc-draft' + (g.mode === 'off' ? ' awc-draft-off' : ''), d === g.anchorDay ? hm(r.s) + '–' + hm(r.e) : '');
+          const n = el('div', 'awc-draft' + (g.state === 0 ? ' awc-draft-off' : ''), d === g.anchorDay ? hm(r.s) + '–' + hm(r.e) : '');
           n.style.top = r.s * k + 'px';
           n.style.height = Math.max((r.e - r.s) * k, 2) + 'px';
+          if (g.state) n.style.background = rgba(edge(g.state), 0.78);
           colEls[d].appendChild(n);
         }
         showTip(
-          (g.mode === 'off' ? '<i class="fa fa-eraser"></i> erase ' : '<i class="fa fa-paint-brush"></i> ON ') +
+          (g.state === 0 ? '<i class="fa fa-eraser"></i> ' + esc(T('erase')) + ' ' : esc(stateName(g.state)) + ' ') +
             hm(r.s) + ' → ' + hm(r.e) + ' · ' + core.duration(r.e - r.s) + ' · ' + dayRangeText(r.d0, r.d1),
-          g.mode,
+          g.state === 0 ? 'off' : 'on',
+          tint(g.state),
         );
       } else if (g.type === 'seg') {
         if (!g.moved) return;
@@ -370,11 +486,13 @@
           (g.copy ? '<i class="fa fa-files-o"></i> ' : '') + hm(ns) + '–' + hm(ns + len));
         n.style.top = ns * k + 'px';
         n.style.height = Math.max(len * k, 12) + 'px';
+        if (g.copy) n.style.background = rgba(edge(g.st), 0.65);
         colEls[day].appendChild(n);
         showTip(
-          (g.copy ? '<i class="fa fa-files-o"></i> copy to ' : '<i class="fa fa-arrows"></i> move to ') +
-            core.DAY_SHORT[day] + ' ' + hm(ns) + '–' + hm(ns + len),
+          (g.copy ? '<i class="fa fa-files-o"></i> ' + esc(T('copyTo')) + ' ' : '<i class="fa fa-arrows"></i> ' + esc(T('moveTo')) + ' ') +
+            dShort(day) + ' ' + hm(ns) + '–' + hm(ns + len),
           g.copy ? 'copy' : 'on',
+          tint(g.st),
         );
       } else if (g.type === 'resize') {
         const minLen = Math.min(snap, g.e - g.s);
@@ -385,8 +503,8 @@
           g.ns = clamp(rs(g.s + raw - g.pressRaw), 0, g.e - minLen);
           g.ne = g.e;
         }
-        placeSeg(g.node, g.ns, g.ne);
-        showTip('<i class="fa fa-arrows-v"></i> ' + hm(g.ns) + '–' + hm(g.ne) + ' · ' + core.duration(g.ne - g.ns), 'on');
+        placeSeg(g.node, g.ns, g.ne, g.st, states().length > 2);
+        showTip('<i class="fa fa-arrows-v"></i> ' + hm(g.ns) + '–' + hm(g.ne) + ' · ' + core.duration(g.ne - g.ns), 'on', tint(g.st));
       }
     }
 
@@ -406,8 +524,8 @@
 
       if (st.type === 'paint') {
         if (!st.moved) {
-          if (st.mode === 'on') {
-            openEdit({ day: st.anchorDay, s: st.anchor, e: Math.min(st.anchor + DEFAULT_LENGTH, DAY), isNew: true });
+          if (st.state > 0) {
+            openEdit({ day: st.anchorDay, s: st.anchor, e: Math.min(st.anchor + DEFAULT_LENGTH, DAY), state: st.state, isNew: true });
           } else {
             const hit = segAt(st.anchorDay, st.cur);
             if (hit) commit(core.removeRange(days, st.anchorDay, hit[0], hit[1]));
@@ -415,22 +533,20 @@
           return;
         }
         const r = paintRange(st);
-        let next = days;
-        for (let d = r.d0; d <= r.d1; d++) {
-          next = st.mode === 'on' ? core.addRange(next, d, r.s, r.e) : core.removeRange(next, d, r.s, r.e);
-        }
-        commit(next);
+        const pieces = [];
+        for (let d = r.d0; d <= r.d1; d++) pieces.push({ d, s: r.s, e: r.e });
+        place(days, pieces, st.state);
       } else if (st.type === 'seg') {
         if (!st.moved) {
-          openEdit({ day: st.d, s: st.s, e: st.e });
+          openEdit({ day: st.d, s: st.s, e: st.e, state: st.st });
           return;
         }
         const len = st.e - st.s;
-        let next = shift ? days : core.removeRange(days, st.d, st.s, st.e);
-        next = core.addRange(next, st.td, st.ts, st.ts + len);
-        commit(next);
+        const base = shift ? days : core.removeRange(days, st.d, st.s, st.e);
+        place(base, [{ d: st.td, s: st.ts, e: st.ts + len }], st.st);
       } else if (st.type === 'resize') {
-        commit(core.addRange(core.removeRange(days, st.d, st.s, st.e), st.d, st.ns, st.ne));
+        if (st.ns === st.s && st.ne === st.e) return render();
+        place(core.removeRange(days, st.d, st.s, st.e), [{ d: st.d, s: st.ns, e: st.ne }], st.st);
       }
     }
 
@@ -477,28 +593,30 @@
     function hoverTip(target) {
       if (!last || g || closeModal) return hideTip();
       const { day, raw } = locate(last.x, last.y);
-      const erase = mods.alt || mode === 'off';
+      const erase = mods.alt || paint === 0;
       const segN = target && target.closest ? target.closest('.awc-seg') : null;
       if (erase) {
         const hit = segAt(day, raw);
-        if (hit) showTip('<i class="fa fa-trash"></i> click: delete ' + hm(hit[0]) + '–' + hm(hit[1]) + ' · drag: erase', 'off');
-        else showTip('<i class="fa fa-eraser"></i> ' + core.DAY_SHORT[day] + ' ' + hm(fl(raw)), 'off');
+        if (hit) showTip('<i class="fa fa-trash"></i> ' + esc(T('clickDelete', { what: stateName(hit[2]) + ' ' + hm(hit[0]) + '–' + hm(hit[1]) })), 'off');
+        else showTip('<i class="fa fa-eraser"></i> ' + dShort(day) + ' ' + hm(fl(raw)), 'off');
         return;
       }
       if (segN) {
         const s = Number(segN.dataset.s);
         const e = Number(segN.dataset.e);
-        if (target.closest('.awc-x')) return showTip('<i class="fa fa-trash"></i> delete ' + hm(s) + '–' + hm(e), 'off');
+        if (target.closest('.awc-x')) return showTip('<i class="fa fa-trash"></i> ' + esc(T('deleteRange', { r: hm(s) + '–' + hm(e) })), 'off');
         if (target.classList.contains('awc-h')) return hideTip();
         if (mods.ctrl) {
           const c = cutRange(s, e, raw);
-          if (c) return showTip('<i class="fa fa-scissors"></i> ' + hm(c[0]) + '–' + hm(c[1]) + ' · click to cut', 'cut');
-          return showTip('<i class="fa fa-scissors"></i> too close to the edge', 'cut');
+          if (c) return showTip('<i class="fa fa-scissors"></i> ' + esc(T('cutClick', { r: hm(c[0]) + '–' + hm(c[1]) })), 'cut');
+          return showTip('<i class="fa fa-scissors"></i> ' + esc(T('tooClose')), 'cut');
         }
-        if (mods.shift) return showTip('<i class="fa fa-files-o"></i> drag to copy', 'copy');
+        if (mods.shift) return showTip('<i class="fa fa-files-o"></i> ' + esc(T('dragCopy')), 'copy', tint(paint));
         return hideTip();
       }
-      showTip('<i class="fa fa-plus"></i> ' + core.DAY_SHORT[day] + ' ' + hm(fl(raw)), 'on');
+      const under = segAt(day, raw);
+      showTip('<i class="fa fa-plus"></i> ' + dShort(day) + ' ' + hm(fl(raw)) + ' · ' + esc(stateName(paint)) +
+        (under ? ' <span class="awc-tip-over">' + esc(T('overState', { name: stateName(under[2]) })) + '</span>' : ''), 'on', tint(paint));
     }
 
     cols.addEventListener('pointerdown', (ev) => {
@@ -508,14 +626,15 @@
       last = { x: ev.clientX, y: ev.clientY };
       const t = ev.target;
       const { day, raw } = locate(ev.clientX, ev.clientY);
-      const erase = ev.altKey || mode === 'off';
+      const erase = ev.altKey || paint === 0;
       const segN = t.closest('.awc-seg');
       const base = { pointerId: ev.pointerId, x0: ev.clientX, y0: ev.clientY, moved: false };
 
-      if (segN && !erase) {
+      if (segN && !erase && Number(segN.dataset.state) === paint) {
         const d = Number(segN.dataset.day);
         const s = Number(segN.dataset.s);
         const e = Number(segN.dataset.e);
+        const st = Number(segN.dataset.state);
         if (t.closest('.awc-x')) {
           ev.preventDefault();
           hideTip();
@@ -529,13 +648,13 @@
           return;
         }
         if (t.classList.contains('awc-h')) {
-          g = Object.assign(base, { type: 'resize', d, s, e, ns: s, ne: e, pressRaw: raw, node: segN, moved: true,
+          g = Object.assign(base, { type: 'resize', d, s, e, st, ns: s, ne: e, pressRaw: raw, node: segN, moved: true,
             edge: t.classList.contains('awc-h-top') ? 'top' : 'bottom' });
         } else {
-          g = Object.assign(base, { type: 'seg', d, s, e, pressRaw: raw, node: segN });
+          g = Object.assign(base, { type: 'seg', d, s, e, st, pressRaw: raw, node: segN });
         }
       } else {
-        g = Object.assign(base, { type: 'paint', mode: erase ? 'off' : 'on', anchorDay: day, anchor: fl(raw), curDay: day, cur: raw });
+        g = Object.assign(base, { type: 'paint', state: erase ? 0 : paint, anchorDay: day, anchor: fl(raw), curDay: day, cur: raw });
       }
       try {
         cols.setPointerCapture(ev.pointerId);
@@ -590,6 +709,7 @@
       let handled = true;
       if (mod && key === 'z') ev.shiftKey ? redo() : undo();
       else if (mod && key === 'y') redo();
+      else if (!mod && !ev.altKey && /^[0-9]$/.test(key) && !closeModal && Number(key) < states().length) selectState(Number(key));
       else if (key === 'escape' && (g || closeMenu)) {
         cancel();
         if (closeMenu) closeMenu();
@@ -600,20 +720,8 @@
       }
     });
 
-    // ------------------------------------------------------------ toolbar
+    // ------------------------------------------------------------ toolbar (delegated – the bar is rebuilt on a language change)
 
-    box.querySelectorAll('.awc-mode').forEach((b) =>
-      b.addEventListener('click', () => {
-        mode = b.dataset.mode;
-        render();
-      }),
-    );
-    snapSel.addEventListener('change', () => {
-      snap = Number(snapSel.value);
-      if (o.onSnap) o.onSnap(snap);
-    });
-    q('.awc-undo').addEventListener('click', undo);
-    q('.awc-redo').addEventListener('click', redo);
     function setZoom(z) {
       const centre = (scroll.scrollTop + scroll.clientHeight / 2) / ppm();
       zoom = clamp(z, 0, ZOOMS.length - 1);
@@ -621,21 +729,44 @@
       scroll.scrollTop = centre * ppm() - scroll.clientHeight / 2;
       if (o.onZoom) o.onZoom(zoom);
     }
-    q('.awc-zoom-out').addEventListener('click', () => setZoom(zoom - 1));
-    q('.awc-zoom-in').addEventListener('click', () => setZoom(zoom + 1));
-    q('.awc-help-btn').addEventListener('click', () => {
-      const help = q('.awc-help');
-      help.hidden = !help.hidden;
-      q('.awc-help-btn').classList.toggle('selected', !help.hidden);
+
+    q('.awc-bar').addEventListener('change', (ev) => {
+      if (!ev.target.classList.contains('awc-snap')) return;
+      snap = Number(ev.target.value);
+      if (o.onSnap) o.onSnap(snap);
     });
-    q('.awc-export').addEventListener('click', openExport);
-    q('.awc-import').addEventListener('click', openImport);
-    q('.awc-more').addEventListener('click', (ev) => {
-      openMenu(ev.currentTarget, [
-        { icon: 'adjust', text: 'Invert (ON ↔ OFF)', run: () => commit(core.invert(days)) },
-        { icon: 'clock-o', text: 'Every day 24 h (always ON)', run: () => commit(core.invert(core.emptyWeek())) },
-        { icon: 'trash', text: 'Clear the whole week', run: () => commit(core.emptyWeek()), danger: true },
-      ]);
+    q('.awc-bar').addEventListener('click', (ev) => {
+      const chip = ev.target.closest('.awc-schip[data-state]');
+      if (chip) return selectState(Number(chip.dataset.state));
+      const b = ev.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      switch (b.dataset.act) {
+        case 'undo': return undo();
+        case 'redo': return redo();
+        case 'zoom-out': return setZoom(zoom - 1);
+        case 'zoom-in': return setZoom(zoom + 1);
+        case 'export': return openExport();
+        case 'import': return openImport();
+        case 'add-state': return openAddState();
+        case 'help': {
+          const help = q('.awc-help');
+          help.hidden = !help.hidden;
+          b.classList.toggle('selected', !help.hidden);
+          return undefined;
+        }
+        case 'more': {
+          const fill = paint || 1;
+          const items = [];
+          if (states().length === 2) {
+            items.push({ icon: 'adjust', text: T('invert', { a: stateName(1), b: stateName(0) }), run: () => commit(core.invert(days)) });
+          }
+          items.push({ icon: 'clock-o', text: T('wholeWeek', { name: stateName(fill), n: fill }), run: () => commit(core.emptyWeek().map(() => [[0, DAY, fill]])) });
+          if (overlapChoice) items.push({ icon: 'question-circle', text: T('askAgain'), run: () => { overlapChoice = null; } });
+          items.push({ icon: 'trash', text: T('clearWeek'), run: () => commit(core.emptyWeek()), danger: true });
+          return openMenu(b, items);
+        }
+        default: return undefined;
+      }
     });
     heads.forEach((h) =>
       h.addEventListener('click', () => {
@@ -646,10 +777,10 @@
           commit(next);
         };
         openMenu(h, [
-          { icon: 'files-o', text: 'Copy ' + core.DAY_NAMES[d], run: () => { clip = core.clone([days[d]])[0]; } },
+          { icon: 'files-o', text: T('copyDay', { day: dLong(d) }), run: () => { clip = core.clone([days[d]])[0]; } },
           {
             icon: 'clipboard',
-            text: clip ? 'Paste here (replace)' : 'Paste here – copy a day first',
+            text: clip ? T('pasteDay') : T('pasteFirst'),
             disabled: !clip,
             run: () => {
               const next = core.clone(days);
@@ -658,13 +789,13 @@
             },
           },
           { sep: true },
-          { icon: 'briefcase', text: 'Copy to Mon–Fri', run: () => copyTo([0, 1, 2, 3, 4]) },
-          { icon: 'coffee', text: 'Copy to Sat–Sun', run: () => copyTo([5, 6]) },
-          { icon: 'calendar', text: 'Copy to every day', run: () => copyTo([0, 1, 2, 3, 4, 5, 6]) },
+          { icon: 'briefcase', text: T('toWeekdays'), run: () => copyTo([0, 1, 2, 3, 4]) },
+          { icon: 'coffee', text: T('toWeekend'), run: () => copyTo([5, 6]) },
+          { icon: 'calendar', text: T('toAll'), run: () => copyTo([0, 1, 2, 3, 4, 5, 6]) },
           { sep: true },
           {
             icon: 'trash',
-            text: 'Clear ' + core.DAY_NAMES[d],
+            text: T('clearDay', { day: dLong(d) }),
             danger: true,
             run: () => {
               const next = core.clone(days);
@@ -714,7 +845,7 @@
 
     // ------------------------------------------------------------ dialogs
 
-    function modal(html, onKey) {
+    function modal(html, onKey, onClose) {
       if (closeModal) closeModal();
       hideTip();
       const back = el('div', 'awc-modal-back');
@@ -731,36 +862,114 @@
           closeModal();
         } else if (onKey) onKey(ev);
       });
-      closeModal = () => {
+      closeModal = (silent) => {
         back.remove();
         closeModal = null;
         box.focus({ preventScroll: true });
+        if (onClose && !silent) onClose();
       };
       win.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal()));
       return win;
     }
 
-    function dayChips(selected) {
-      return core.DAY_SHORT.map((n, i) =>
-        '<button type="button" class="awc-chip' + (selected.has(i) ? ' selected' : '') + '" data-d="' + i + '">' + n + '</button>').join('');
+    const cancelBtn = () => '<button type="button" class="red-ui-button" data-close>' + esc(T('cancel')) + '</button>';
+    const swatchBig = (st) => '<span class="awc-swatch" style="background:' + color(st) + ';border-color:' + edge(st) + '"></span>';
+
+    /** Overlap with other states → cut at their edges / paint over / cancel. */
+    function askOverlap(hits, pieces, state, apply) {
+      const byState = {};
+      for (const h of hits) (byState[h.st] = byState[h.st] || []).push(h);
+      const lines = Object.keys(byState).map((st) => {
+        const list = byState[st];
+        const shown = list.slice(0, 4).map((h) => dShort(h.d) + ' ' + hm(h.s) + '–' + hm(h.e)).join(', ');
+        return '<div class="awc-ov-line">' + stateLabel(Number(st)) + ' <span class="awc-ov-times">' + shown +
+          (list.length > 4 ? ' … (+' + (list.length - 4) + ')' : '') + '</span></div>';
+      });
+      const p0 = pieces[0];
+      const dayText = pieces.length > 1 ? dayRangeText(pieces[0].d, pieces[pieces.length - 1].d) : dShort(p0.d);
+      const nm = esc(stateName(state));
+      const win = modal(
+        '<h4><i class="fa fa-clone"></i> ' + esc(T('ovTitle')) + '</h4>' +
+          '<div class="awc-ov-line awc-ov-new">' + stateLabel(state) + ' <span class="awc-ov-times">' + dayText + ' ' + hm(p0.s) + '–' + hm(p0.e) + '</span></div>' +
+          '<div class="awc-mhint">' + esc(T('ovOver')) + '</div>' + lines.join('') +
+          '<div class="awc-choice">' +
+          '  <button type="button" class="red-ui-button awc-fit"><i class="fa fa-scissors"></i><b>' + esc(T('ovFit')) + '</b>' +
+          '    <span>' + T('ovFitText', { name: nm }) + '</span></button>' +
+          '  <button type="button" class="red-ui-button awc-over"><i class="fa fa-paint-brush"></i><b>' + esc(T('ovPaint')) + '</b>' +
+          '    <span>' + T('ovPaintText', { name: nm }) + '</span></button>' +
+          '</div>' +
+          '<label class="awc-check"><input type="checkbox" class="awc-remember"> ' + esc(T('remember')) + '</label>' +
+          '<div class="awc-mact"><span class="awc-flex"></span>' + cancelBtn() + '</div>',
+        null,
+        () => render(),
+      );
+      const choose = (mode) => {
+        if (win.querySelector('.awc-remember').checked) overlapChoice = mode;
+        closeModal(true);
+        apply(mode);
+      };
+      win.querySelector('.awc-fit').addEventListener('click', () => choose('fit'));
+      win.querySelector('.awc-over').addEventListener('click', () => choose('over'));
+      setTimeout(() => win.querySelector('.awc-fit').focus(), 0);
     }
 
-    /** Exact times: new ON time (isNew) or an existing block. */
-    function openEdit({ day, s, e, isNew }) {
-      const sel = new Set([day]);
+    /** New state: name + value (both can be changed later in Settings → States). */
+    function openAddState() {
+      const n = states().length;
       const win = modal(
-        '<h4><span class="awc-swatch"></span>' + (isNew ? 'New ON time' : 'ON time · ' + core.DAY_NAMES[day]) + '</h4>' +
-          '<div class="awc-mrow"><label>From</label><input type="time" class="awc-from" step="60" required></div>' +
-          '<div class="awc-mrow"><label>To</label><input type="time" class="awc-to" step="60" required><span class="awc-mnote"></span></div>' +
-          '<div class="awc-mrow"><label>Days</label><div class="awc-chips">' + dayChips(sel) + '</div></div>' +
+        '<h4>' + swatchBig(n) + esc(T('newState', { n })) + '</h4>' +
+          '<div class="awc-mrow"><label>' + esc(T('name')) + '</label><input type="text" class="awc-sname" placeholder="' + esc(T('egName')) + '"></div>' +
+          '<div class="awc-mrow"><label>' + esc(T('value')) + '</label><input type="text" class="awc-svalue" placeholder="' + esc(T('egValue', { n })) + '"></div>' +
+          '<div class="awc-mhint">' + T('addStateHint') + '</div>' +
+          '<div class="awc-mact"><span class="awc-flex"></span>' + cancelBtn() +
+          '<button type="button" class="red-ui-button primary awc-ok">' + esc(T('addPaint')) + '</button></div>',
+        (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            save();
+          }
+        },
+      );
+      function save() {
+        const idx = o.onAddState(win.querySelector('.awc-sname').value, win.querySelector('.awc-svalue').value);
+        closeModal(true);
+        if (idx !== undefined) selectState(idx);
+      }
+      win.querySelector('.awc-ok').addEventListener('click', save);
+      setTimeout(() => win.querySelector('.awc-sname').focus(), 0);
+    }
+
+    function dayChips(selected) {
+      return [0, 1, 2, 3, 4, 5, 6].map((i) =>
+        '<button type="button" class="awc-chip' + (selected.has(i) ? ' selected' : '') + '" data-d="' + i + '">' + dShort(i) + '</button>').join('');
+    }
+
+    function stateChips(selected) {
+      return states()
+        .map((st, i) => (i === 0 ? '' : '<button type="button" class="awc-chip awc-schip-m' + (i === selected ? ' selected' : '') +
+          '" data-st="' + i + '" style="--awc-chip:' + color(i) + ';--awc-chip-edge:' + edge(i) + '">' + swatch(i) + i + ' ' + esc(st.name) + '</button>'))
+        .join('');
+    }
+
+    /** Exact times: new block (isNew) or an existing one. */
+    function openEdit({ day, s, e, state, isNew }) {
+      const sel = new Set([day]);
+      let chosen = state || paint || 1;
+      const win = modal(
+        '<h4><span class="awc-swatch"></span><span class="awc-mtitle"></span></h4>' +
+          '<div class="awc-mrow"><label>' + esc(T('from')) + '</label><input type="time" class="awc-from" step="60" required></div>' +
+          '<div class="awc-mrow"><label>' + esc(T('to')) + '</label><input type="time" class="awc-to" step="60" required><span class="awc-mnote"></span></div>' +
+          '<div class="awc-mrow awc-mrow-top"><label>' + esc(T('state')) + '</label><div class="awc-chips awc-mstates">' + stateChips(chosen) + '</div></div>' +
+          '<div class="awc-mrow"><label>' + esc(T('days')) + '</label><div class="awc-chips awc-mdays">' + dayChips(sel) + '</div></div>' +
           '<div class="awc-mrow"><label></label><div class="awc-quick">' +
-          '<a href="#" data-q="0,1,2,3,4">Mon–Fri</a><a href="#" data-q="5,6">Sat–Sun</a><a href="#" data-q="0,1,2,3,4,5,6">every day</a><a href="#" data-q="' + day + '">only ' + core.DAY_SHORT[day] + '</a></div></div>' +
+          '<a href="#" data-q="0,1,2,3,4">' + esc(T('monFri')) + '</a><a href="#" data-q="5,6">' + esc(T('satSun')) + '</a>' +
+          '<a href="#" data-q="0,1,2,3,4,5,6">' + esc(T('everyDay')) + '</a><a href="#" data-q="' + day + '">' + esc(T('only', { day: dShort(day) })) + '</a></div></div>' +
           '<div class="awc-merr"></div>' +
           '<div class="awc-mact">' +
-          (isNew ? '' : '<button type="button" class="red-ui-button awc-del"><i class="fa fa-trash"></i> Delete</button>') +
-          '<span class="awc-flex"></span>' +
-          '<button type="button" class="red-ui-button" data-close>Cancel</button>' +
-          '<button type="button" class="red-ui-button primary awc-ok">' + (isNew ? 'Add' : 'Save') + '</button></div>',
+          (isNew ? '' : '<button type="button" class="red-ui-button awc-del"><i class="fa fa-trash"></i> ' + esc(T('delete')) + '</button>') +
+          '<span class="awc-flex"></span>' + cancelBtn() +
+          '<button type="button" class="red-ui-button primary awc-ok">' + esc(isNew ? T('add') : T('save')) + '</button></div>',
         (ev) => {
           if (ev.key === 'Enter') {
             ev.preventDefault();
@@ -773,10 +982,24 @@
       const to = win.querySelector('.awc-to');
       const note = win.querySelector('.awc-mnote');
       const err = win.querySelector('.awc-merr');
+      const title = () => {
+        const sw = win.querySelector('.awc-swatch');
+        sw.style.background = color(chosen);
+        sw.style.borderColor = edge(chosen);
+        win.querySelector('.awc-mtitle').textContent = (isNew ? T('newPrefix') : '') + stateName(chosen) + (isNew ? '' : ' · ' + dLong(day));
+      };
+      title();
       from.value = hm(s);
       to.value = e >= DAY ? '00:00' : hm(e);
-      const chips = () => win.querySelectorAll('.awc-chip').forEach((c) => c.classList.toggle('selected', sel.has(Number(c.dataset.d))));
-      win.querySelectorAll('.awc-chip').forEach((c) =>
+      win.querySelectorAll('.awc-mstates .awc-chip').forEach((c) =>
+        c.addEventListener('click', () => {
+          chosen = Number(c.dataset.st);
+          win.querySelectorAll('.awc-mstates .awc-chip').forEach((x) => x.classList.toggle('selected', x === c));
+          title();
+        }),
+      );
+      const chips = () => win.querySelectorAll('.awc-mdays .awc-chip').forEach((c) => c.classList.toggle('selected', sel.has(Number(c.dataset.d))));
+      win.querySelectorAll('.awc-mdays .awc-chip').forEach((c) =>
         c.addEventListener('click', () => {
           const d = Number(c.dataset.d);
           if (sel.has(d)) sel.delete(d);
@@ -795,16 +1018,16 @@
       const read = () => {
         const f = core.toMinutes(from.value);
         const t = core.toMinutes(to.value);
-        if (!Number.isFinite(f) || !Number.isFinite(t)) return { error: 'Enter both times.' };
-        if (f === t) return { error: 'Start and end are the same.' };
+        if (!Number.isFinite(f) || !Number.isFinite(t)) return { error: T('errBoth') };
+        if (f === t) return { error: T('errSame') };
         return { f, t };
       };
       const updateNote = () => {
         const r = read();
         err.textContent = '';
         if (r.error) note.textContent = '';
-        else if (r.t === 0) note.textContent = 'midnight – end of the day · ' + core.duration(DAY - r.f);
-        else if (r.t < r.f) note.innerHTML = '<i class="fa fa-moon-o"></i> next day · ' + core.duration(DAY - r.f + r.t);
+        else if (r.t === 0) note.textContent = T('midnight', { d: core.duration(DAY - r.f) });
+        else if (r.t < r.f) note.innerHTML = '<i class="fa fa-moon-o"></i> ' + esc(T('nextDay', { d: core.duration(DAY - r.f + r.t) }));
         else note.textContent = core.duration(r.t - r.f);
       };
       from.addEventListener('input', updateNote);
@@ -813,23 +1036,24 @@
       function save() {
         const r = read();
         if (r.error) return void (err.textContent = r.error);
-        if (!sel.size) return void (err.textContent = 'Pick at least one day.');
-        let next = isNew ? days : core.removeRange(days, day, s, e);
-        for (const d of sel) {
-          if (r.t === 0 || r.t > r.f) next = core.addRange(next, d, r.f, r.t || DAY);
+        if (!sel.size) return void (err.textContent = T('errDays'));
+        const base = isNew ? days : core.removeRange(days, day, s, e);
+        const pieces = [];
+        for (const d of [...sel].sort()) {
+          if (r.t === 0 || r.t > r.f) pieces.push({ d, s: r.f, e: r.t || DAY });
           else {
-            next = core.addRange(next, d, r.f, DAY);
-            next = core.addRange(next, (d + 1) % 7, 0, r.t);
+            pieces.push({ d, s: r.f, e: DAY });
+            pieces.push({ d: (d + 1) % 7, s: 0, e: r.t });
           }
         }
-        closeModal();
-        commit(next);
+        closeModal(true);
+        place(base, pieces, chosen);
       }
       win.querySelector('.awc-ok').addEventListener('click', save);
       const del = win.querySelector('.awc-del');
       if (del) {
         del.addEventListener('click', () => {
-          closeModal();
+          closeModal(true);
           commit(core.removeRange(days, day, s, e));
         });
       }
@@ -858,14 +1082,14 @@
       const settings = o.getSettings ? o.getSettings() : null;
       let format = 'json';
       const win = modal(
-        '<h4><i class="fa fa-share-square-o"></i> Export</h4>' +
-          '<div class="awc-switch"><button type="button" class="red-ui-button red-ui-button-small selected" data-f="json">JSON · week + settings</button>' +
-          '<button type="button" class="red-ui-button red-ui-button-small" data-f="text">Text · week only</button></div>' +
+        '<h4><i class="fa fa-share-square-o"></i> ' + esc(T('export')) + '</h4>' +
+          '<div class="awc-switch"><button type="button" class="red-ui-button red-ui-button-small selected" data-f="json">' + esc(T('exportJson')) + '</button>' +
+          '<button type="button" class="red-ui-button red-ui-button-small" data-f="text">' + esc(T('exportText')) + '</button></div>' +
           '<textarea class="awc-ta" readonly spellcheck="false"></textarea>' +
-          '<div class="awc-mhint">Open another week calendar node → <b>Import</b> → paste. The same text works in <code>msg.schedule</code>.</div>' +
+          '<div class="awc-mhint">' + T('exportHint') + '</div>' +
           '<div class="awc-mact"><span class="awc-copied"></span><span class="awc-flex"></span>' +
-          '<button type="button" class="red-ui-button" data-close>Close</button>' +
-          '<button type="button" class="red-ui-button primary awc-copy"><i class="fa fa-clipboard"></i> Copy</button></div>',
+          '<button type="button" class="red-ui-button" data-close>' + esc(T('close')) + '</button>' +
+          '<button type="button" class="red-ui-button primary awc-copy"><i class="fa fa-clipboard"></i> ' + esc(T('copy')) + '</button></div>',
       );
       const ta = win.querySelector('.awc-ta');
       const fill = () => {
@@ -880,9 +1104,7 @@
       );
       win.querySelector('.awc-copy').addEventListener('click', () =>
         copyText(ta.value, ta, (ok) => {
-          win.querySelector('.awc-copied').innerHTML = ok
-            ? '<i class="fa fa-check"></i> copied to the clipboard'
-            : 'select the text and press Ctrl/⌘+C';
+          win.querySelector('.awc-copied').innerHTML = ok ? '<i class="fa fa-check"></i> ' + esc(T('copied')) : esc(T('copyManual'));
         }),
       );
       fill();
@@ -892,17 +1114,16 @@
     function openImport() {
       const others = o.otherNodes ? o.otherNodes() : [];
       const win = modal(
-        '<h4><i class="fa fa-clipboard"></i> Import</h4>' +
-          '<div class="awc-mrow"><label>Copy from</label><select class="awc-src">' +
-          '<option value="">' + (others.length ? '– another week calendar node –' : '– no other week calendar nodes –') + '</option>' +
+        '<h4><i class="fa fa-clipboard"></i> ' + esc(T('import')) + '</h4>' +
+          '<div class="awc-mrow"><label>' + esc(T('copyFrom')) + '</label><select class="awc-src">' +
+          '<option value="">' + esc(others.length ? T('otherNode') : T('noOther')) + '</option>' +
           others.map((n, i) => '<option value="' + i + '">' + esc(n.label) + '</option>').join('') +
           '</select></div>' +
-          '<textarea class="awc-ta" spellcheck="false" placeholder="Paste an export here, or type e.g.&#10;mon-fri 06:30-08:00, 16:00-22:30&#10;sat, sun 08:00-23:00&#10;weekend 22:00-02:00"></textarea>' +
-          '<label class="awc-check"><input type="checkbox" class="awc-withset"> also the settings (time zone, randomization, active period, output)</label>' +
+          '<textarea class="awc-ta" spellcheck="false" placeholder="' + esc(T('importPh')) + '"></textarea>' +
+          '<label class="awc-check"><input type="checkbox" class="awc-withset"> ' + esc(T('withSettings')) + '</label>' +
           '<div class="awc-mhint awc-parse">&nbsp;</div>' +
-          '<div class="awc-mact"><span class="awc-flex"></span>' +
-          '<button type="button" class="red-ui-button" data-close>Cancel</button>' +
-          '<button type="button" class="red-ui-button primary awc-ok" disabled>Replace the week</button></div>',
+          '<div class="awc-mact"><span class="awc-flex"></span>' + cancelBtn() +
+          '<button type="button" class="red-ui-button primary awc-ok" disabled>' + esc(T('replaceWeek')) + '</button></div>',
       );
       const src = win.querySelector('.awc-src');
       const ta = win.querySelector('.awc-ta');
@@ -920,9 +1141,10 @@
         }
         try {
           result = core.importText(ta.value);
-          const total = core.totalMinutes(result.schedule);
-          out.innerHTML = '<span class="awc-ok-text"><i class="fa fa-check"></i> ' + hoursText(total) + ' a week · ' +
-            result.schedule.map((d, i) => (d.length ? core.DAY_SHORT[i] : null)).filter(Boolean).join(', ') + '</span>';
+          const per = core.stateMinutes(result.schedule);
+          const used = Object.keys(per).filter((k) => k !== '0' && per[k]).map(Number);
+          out.innerHTML = '<span class="awc-ok-text"><i class="fa fa-check"></i> ' +
+            esc(used.length ? used.map((st) => T('stateHours', { n: st, h: hoursText(per[st]) })).join(' · ') : T('emptyWeek')) + '</span>';
           ok.disabled = false;
         } catch (e) {
           out.innerHTML = '<span class="awc-err-text"><i class="fa fa-exclamation-triangle"></i> ' + esc(e.message) + '</span>';
@@ -941,9 +1163,9 @@
       ok.addEventListener('click', () => {
         if (!result) return;
         const settings = withSet.checked ? result.settings : null;
-        closeModal();
-        commit(result.schedule);
+        closeModal(true);
         if (settings && o.applySettings) o.applySettings(settings);
+        commit(result.schedule);
       });
       parse();
       setTimeout(() => (others.length ? src.focus() : ta.focus()), 0);
@@ -951,12 +1173,13 @@
 
     // ------------------------------------------------------------ public
 
+    texts();
     render();
-    // start the view an hour before the earliest switching-on of the week (or at 06:00)
+    // start the view an hour before the earliest painted time of the week (or at 06:00)
     let first = DAY;
     days.forEach((list, d) => {
-      for (const [s] of list) {
-        const continued = s === 0 && days[(d + 6) % 7].some((r) => r[1] === DAY);
+      for (const [s, , st] of list) {
+        const continued = s === 0 && days[(d + 6) % 7].some((r) => r[1] === DAY && r[2] === st);
         if (!continued) first = Math.min(first, s);
       }
     });
@@ -972,7 +1195,15 @@
       },
       getSnap: () => snap,
       getZoom: () => zoom,
+      getState: () => paint,
+      selectState,
       refresh: render,
+      /** Labels changed language. */
+      relabel() {
+        if (closeMenu) closeMenu();
+        texts();
+        render();
+      },
       resize(height) {
         box.style.height = Math.max(240, Math.floor(height)) + 'px';
       },

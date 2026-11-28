@@ -1,7 +1,7 @@
 {
   "name": "node-red-contrib-afya-week-calendar",
-  "version": "0.1.0",
-  "description": "Node-RED weekly time switch: paint ON times on a week calendar (drag, move, copy, stretch – like Outlook) and get true/false (1/0) by the time of day in your time zone, with optional ± random offset and active periods (from … to, also yearly).",
+  "version": "0.2.0",
+  "description": "Node-RED weekly time switch with states: paint states 0–15 (e.g. temperatures) or simple ON/OFF on a week calendar (drag, move, copy, stretch – like Outlook) and get the state number, its value, name or true/false by the time of day in your time zone. Random ± offset, active periods, English / Polish labels.",
   "main": "afya-week-calendar/afya-week-calendar.js",
   "scripts": {
     "test": "node --test test/*.test.js"
@@ -21,6 +21,8 @@
     "random",
     "presence simulation",
     "heating",
+    "thermostat",
+    "states",
     "lights"
   ],
   "node-red": {

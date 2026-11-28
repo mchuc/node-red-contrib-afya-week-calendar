@@ -1,0 +1,848 @@
+[
+  {
+    "id": "0d45365fe30bba91",
+    "type": "comment",
+    "name": "Ogrzewanie na stanach – kalendarz AFYA na pokój wysyła temperaturę, jedna funkcja steruje termostatami",
+    "info": "DLACZEGO TAK\n• Wcześniej: 2 kalendarze włącz/wyłącz na pokój (po jednym na temperaturę) + opóźnienie 0,5 s do synchronizacji + funkcja wybierająca najwyższą aktywną temperaturę + tick co 15 s.\n• Teraz: JEDEN kalendarz na pokój ze stanami – 0 = temperatura bazowa, 1, 2 … = wyższe temperatury. Wartość stanu to temperatura, więc kalendarz wysyła gotową temperaturę, a stany się nie nakładają (nie ma „kto wygrywa”).\n• Termostaty są na baterie – każde polecenie je budzi. Dlatego funkcja wysyła polecenie TYLKO, gdy zmienia się docelowa temperatura (kilka razy dziennie), ponawia najwyżej 3 razy (po 5, 15, 60 min) i tylko gdy termostat sam zgłosi inną wartość, a dogrzewanie łazienki kończy timer – bez ticka i bez węzłów change.\n\nCO JEST W ŚRODKU\n• 4 × AFYA week calendar (Payload: wartość stanu, zmienna flow.heat_<pokój>)\n• 1 funkcja „Ogrzewanie – MQTT” z tabelką pokoi (ROOMS) – tu wpisujesz urządzenia\n• raporty termostatów (mqtt in), pilot w łazience + inject dogrzewania/anulowania, limit 1 polecenie / s, MQTT out\n\nUstaw swój broker w „Broker MQTT”.",
+    "x": 470,
+    "y": 30,
+    "wires": []
+  },
+  {
+    "id": "96164de324525c0d",
+    "type": "afya-week-calendar",
+    "name": "Kuchnia + salon – grzanie",
+    "x": 230,
+    "y": 90,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "schedule": [
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          720,
+          1
+        ],
+        [
+          720,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          720,
+          1
+        ],
+        [
+          720,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          720,
+          1
+        ],
+        [
+          720,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          720,
+          1
+        ],
+        [
+          720,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          720,
+          1
+        ],
+        [
+          720,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          1140,
+          2
+        ],
+        [
+          1140,
+          1320,
+          1
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "22 °C",
+        "value": "22",
+        "vt": "num"
+      },
+      {
+        "name": "22.5 °C",
+        "value": "22.5",
+        "vt": "num"
+      },
+      {
+        "name": "23.5 °C",
+        "value": "23.5",
+        "vt": "num"
+      }
+    ],
+    "timezone": "Europe/Warsaw",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "value",
+    "topic": "heating/calendar/kitchen",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "heat_kitchen",
+    "scope": "flow"
+  },
+  {
+    "id": "9a2862b8ee8763f7",
+    "type": "mqtt in",
+    "name": "grzejnik – kuchnia + salon",
+    "x": 230,
+    "y": 140,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "topic": "zigbee2mqtt/radiator-1",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "1dbee3de898c24f7",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0
+  },
+  {
+    "id": "33a7753cd3b72b6a",
+    "type": "afya-week-calendar",
+    "name": "Pokój dzieci – grzanie",
+    "x": 230,
+    "y": 210,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "schedule": [
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1140,
+          1
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "22 °C",
+        "value": "22",
+        "vt": "num"
+      },
+      {
+        "name": "22.5 °C",
+        "value": "22.5",
+        "vt": "num"
+      },
+      {
+        "name": "23 °C",
+        "value": "23",
+        "vt": "num"
+      }
+    ],
+    "timezone": "Europe/Warsaw",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "value",
+    "topic": "heating/calendar/kids",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "heat_kids",
+    "scope": "flow"
+  },
+  {
+    "id": "df7c89828280fec6",
+    "type": "mqtt in",
+    "name": "grzejnik – pokój dzieci",
+    "x": 230,
+    "y": 260,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "topic": "zigbee2mqtt/radiator-2",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "1dbee3de898c24f7",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0
+  },
+  {
+    "id": "58b92d6129f7935a",
+    "type": "afya-week-calendar",
+    "name": "Sypialnia – grzanie",
+    "x": 230,
+    "y": 330,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "schedule": [
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          720,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1140,
+          1
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1140,
+          1
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "22 °C",
+        "value": "22",
+        "vt": "num"
+      },
+      {
+        "name": "23 °C",
+        "value": "23",
+        "vt": "num"
+      },
+      {
+        "name": "23.5 °C",
+        "value": "23.5",
+        "vt": "num"
+      }
+    ],
+    "timezone": "Europe/Warsaw",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "value",
+    "topic": "heating/calendar/bedroom",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "heat_bedroom",
+    "scope": "flow"
+  },
+  {
+    "id": "24a6869b9a2b5e49",
+    "type": "mqtt in",
+    "name": "grzejnik – sypialnia",
+    "x": 230,
+    "y": 380,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "topic": "zigbee2mqtt/radiator-3",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "1dbee3de898c24f7",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0
+  },
+  {
+    "id": "77168508236dedd8",
+    "type": "afya-week-calendar",
+    "name": "Łazienka – grzanie",
+    "x": 230,
+    "y": 450,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "schedule": [
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          720,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          720,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          720,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          720,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          720,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          570,
+          2
+        ],
+        [
+          570,
+          1080,
+          1
+        ],
+        [
+          1080,
+          1320,
+          2
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "22 °C",
+        "value": "22",
+        "vt": "num"
+      },
+      {
+        "name": "23.5 °C",
+        "value": "23.5",
+        "vt": "num"
+      },
+      {
+        "name": "36 °C",
+        "value": "36",
+        "vt": "num"
+      }
+    ],
+    "timezone": "Europe/Warsaw",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "value",
+    "topic": "heating/calendar/bathroom",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "heat_bathroom",
+    "scope": "flow"
+  },
+  {
+    "id": "de17e9010d9dd374",
+    "type": "mqtt in",
+    "name": "grzejnik – łazienka",
+    "x": 230,
+    "y": 500,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "topic": "zigbee2mqtt/radiator-4",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "1dbee3de898c24f7",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0
+  },
+  {
+    "id": "73b7638247930909",
+    "type": "mqtt in",
+    "name": "pilot – łazienka",
+    "x": 230,
+    "y": 570,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "topic": "zigbee2mqtt/remote-1",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "1dbee3de898c24f7",
+    "nl": false,
+    "rap": true,
+    "rh": 2,
+    "inputs": 0
+  },
+  {
+    "id": "312cc66257f6b959",
+    "type": "inject",
+    "name": "Dogrzewanie łazienki 15 min",
+    "x": 250,
+    "y": 620,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "heating/boost/bathroom",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "26f60ce23de422cb",
+    "type": "inject",
+    "name": "Anuluj dogrzewanie",
+    "x": 250,
+    "y": 670,
+    "wires": [
+      [
+        "0fffa06e008f03ab"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "heating/cancel/bathroom",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "0fffa06e008f03ab",
+    "type": "function",
+    "name": "Ogrzewanie – MQTT",
+    "x": 600,
+    "y": 400,
+    "wires": [
+      [
+        "a868110817698c2d"
+      ]
+    ],
+    "func": "// One function for the whole house. Every AFYA week calendar sends the temperature of its room\n// (Payload: value of the state) and keeps it in flow.<calendar>. Here only BOOST and MQTT.\n// A thermostat gets a command ONLY when its target changes – no tick, batteries last.\nconst ROOMS = {\n    kitchen: { device: 'radiator-1', calendar: 'heat_kitchen' },\n    kids: { device: 'radiator-2', calendar: 'heat_kids' },\n    bedroom: { device: 'radiator-3', calendar: 'heat_bedroom' },\n    bathroom: { device: 'radiator-4', calendar: 'heat_bathroom', maxTemperature: 36,\n        boostTemperature: 36, boostMinutes: 15, remote: 'zigbee2mqtt/remote-1' },\n};\nconst RETRY = [5, 15, 60]; // minutes – resend only when the thermostat reports another value, then give up\n\nconst t = msg.topic || '';\nconst p = msg.payload;\nconst key = Object.keys(ROOMS).find((k) => {\n    const r = ROOMS[k];\n    return t === 'heating/calendar/' + k || t === 'heating/boost/' + k || t === 'heating/cancel/' + k ||\n        t === 'zigbee2mqtt/' + r.device || (r.remote && t === r.remote);\n});\nif (!key) return null;\nconst room = ROOMS[key];\nconst ctx = context.get(key) || { sent: {}, state: {}, boostUntil: 0 };\n\nconst startBoost = () => {\n    ctx.boostUntil = Date.now() + room.boostMinutes * 60000;\n    // end of the boost: wake up once, exactly when it is over\n    setTimeout(() => {\n        const out = update();\n        if (out.length) node.send([out]);\n    }, room.boostMinutes * 60000 + 1000);\n};\nif (room.remote && t === room.remote) {\n    if (msg.retain || !p || p.action !== 'toggle') return null;\n    startBoost();\n} else if (t === 'heating/boost/' + key) startBoost();\nelse if (t === 'heating/cancel/' + key) ctx.boostUntil = 0;\nelse if (t === 'zigbee2mqtt/' + room.device && p && typeof p === 'object') ctx.state = { ...ctx.state, ...p };\ncontext.set(key, ctx);\n\nfunction update() {\n    const now = Date.now();\n    const c = context.get(key) || ctx;\n    if (c.boostUntil && c.boostUntil <= now) c.boostUntil = 0;\n    const cal = flow.get(room.calendar); // { value: 22.5, name: '22.5 °C', level: 1, next: {…}, … }\n    if (typeof cal?.value !== 'number') return []; // the calendar has not started yet\n    const target = c.boostUntil ? room.boostTemperature : cal.value;\n    const desired = { preset: 'manual', ...(room.maxTemperature ? { max_temperature: room.maxTemperature } : {}),\n        current_heating_setpoint: target };\n    const out = [];\n    for (const [k, v] of Object.entries(desired)) {\n        const prev = c.sent[k];\n        const reported = c.state[k];\n        let send = !prev || prev.value !== v; // a new target\n        if (!send && reported !== undefined && reported !== v && prev.tries < RETRY.length &&\n            now - prev.at >= RETRY[prev.tries] * 60000) send = true; // the thermostat did not take it – retry\n        if (send) {\n            out.push({ topic: 'zigbee2mqtt/' + room.device + '/set', payload: { [k]: v }, retain: false });\n            c.sent[k] = { value: v, at: now, tries: prev && prev.value === v ? prev.tries + 1 : 0 };\n        }\n    }\n    context.set(key, c);\n    const targets = { ...(context.get('targets') || {}), [key]: target + (c.boostUntil ? ' BOOST' : '') };\n    context.set('targets', targets);\n    node.status({ fill: Object.values(targets).some((x) => String(x).includes('BOOST')) ? 'yellow' : 'green', shape: 'dot',\n        text: Object.entries(targets).map(([k, v]) => k + ' ' + v).join(' · ') });\n    return out;\n}\n\nconst out = update();\nreturn out.length ? [out] : null;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "a868110817698c2d",
+    "type": "delay",
+    "name": "1 polecenie / s",
+    "x": 840,
+    "y": 400,
+    "wires": [
+      [
+        "f3b9bd3cdcd851b7",
+        "6fdec16a114d21c9"
+      ]
+    ],
+    "pauseType": "rate",
+    "timeout": "5",
+    "timeoutUnits": "seconds",
+    "rate": "1",
+    "nbRateUnits": "1",
+    "rateUnits": "second",
+    "randomFirst": "1",
+    "randomLast": "5",
+    "randomUnits": "seconds",
+    "drop": false,
+    "allowrate": false,
+    "outputs": 1
+  },
+  {
+    "id": "f3b9bd3cdcd851b7",
+    "type": "mqtt out",
+    "name": "Termostaty /set",
+    "x": 1080,
+    "y": 370,
+    "wires": [],
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "broker": "1dbee3de898c24f7"
+  },
+  {
+    "id": "6fdec16a114d21c9",
+    "type": "debug",
+    "name": "Polecenia do termostatów",
+    "x": 1090,
+    "y": 430,
+    "wires": [],
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full"
+  },
+  {
+    "id": "1dbee3de898c24f7",
+    "type": "mqtt-broker",
+    "name": "Broker MQTT",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": ""
+  }
+]

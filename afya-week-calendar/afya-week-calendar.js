@@ -1,17 +1,18 @@
 /**
- * AFYA week calendar – weekly time switch: true/false (1/0) by the current time in a time zone,
- * optional ± random offset of every switching time and active date periods.
+ * AFYA week calendar – weekly time switch with states 0–15 painted on a week calendar: sends the
+ * state (number, value, name or true/false) by the current time in a time zone, optional
+ * ± random offset of every switching time and active date periods.
  * (C) 2026 Marcin Chuć · MIT
  */
 'use strict';
 
 const core = require('../resources/week-core.js');
+const i18n = require('../resources/week-i18n.js');
 
-/** Output values: [ON, OFF]. */
-const OUTPUTS = { bool: [true, false], num: [1, 0], str: ['on', 'off'] };
+const OUTPUT_TYPES = ['bool', 'num', 'str', 'value', 'name', 'object'];
 const MAX_RANDOM = 720;
 
-/** Validated settings of a node → { days, tz, randomize, periods, values } or { error }. */
+/** Validated settings of a node → { days, tz, randomize, periods, states, values, output } or { error }. */
 function settings(config) {
   try {
     const days = core.normalize(config.schedule);
@@ -19,8 +20,16 @@ function settings(config) {
     if (!core.validTimeZone(tz)) return { error: `unknown time zone "${tz}"` };
     const randomize = Math.max(0, Math.min(MAX_RANDOM, Math.round(Number(config.randomize) || 0)));
     const periods = config.periodMode === 'periods' ? core.normalizePeriods(config.periods) : [];
-    const values = OUTPUTS[config.outputType] || OUTPUTS.bool;
-    return { days, tz, randomize, periods, values };
+    const states = core.normalizeStates(config.states);
+    const values = states.map((st, i) => {
+      try {
+        return core.stateValue(st, i);
+      } catch (e) {
+        throw new Error(`value of state ${i} (${st.name}): ${e.message.replace(/^state \d+: /, '')}`);
+      }
+    });
+    const output = OUTPUT_TYPES.includes(config.outputType) ? config.outputType : 'bool';
+    return { days, tz, randomize, periods, states, values, output };
   } catch (e) {
     return { error: e.message };
   }
@@ -40,7 +49,7 @@ module.exports = function (RED) {
   if (RED.httpAdmin && RED.auth) {
     RED.httpAdmin.get('/afya-week-calendar/server-time', RED.auth.needsPermission('flows.read'), (req, res) => {
       const wc = core.wallClock(new Date(), '');
-      res.json({ timezone: core.systemTimeZone(), envTZ: process.env.TZ || '', dateKey: wc.dateKey, hhmm: wc.hhmm, weekday: wc.weekday });
+      res.json({ now: Date.now(), timezone: core.systemTimeZone(), envTZ: process.env.TZ || '', dateKey: wc.dateKey, hhmm: wc.hhmm, weekday: wc.weekday });
     });
   }
 
@@ -52,29 +61,34 @@ module.exports = function (RED) {
     const { key, store } = RED.util.parseContextStore(String(config.variableName || '').trim());
     const topic = String(config.topic || '');
     const seed = node.id; // random offsets differ between nodes, but survive a restart
+    const lang = i18n.resolve(config.lang, i18n.serverLocale()); // labels: system language / en / pl
+    const T = (k, v) => i18n.t(lang, k, v);
 
     let s = settings(config);
     let enabled = true;
-    let override = null; // { on, scheduled } – manual ON/OFF until the schedule itself changes
+    let override = null; // { level, scheduled } – manual state until the schedule itself changes
     let last = null;
     let timer = null;
     let startTimer = null;
     let shownStatus = '';
     let published = '';
 
+    const nameOf = (level) => (s.states[level] ? s.states[level].name : core.defaultStateName(level));
+    const valueOf = (level) => (level < s.values.length ? s.values[level] : level);
+
     function compute() {
       const sch = core.evaluate(s.days, { tz: s.tz, randomize: s.randomize, seed }, module.exports.now());
       const active = core.inPeriods(s.periods, sch.wc.dateKey);
-      if (override && override.scheduled !== sch.on) override = null; // the schedule moved on
-      let on = sch.on;
+      if (override && override.scheduled !== sch.level) override = null; // the schedule moved on
+      let level = sch.level;
       let reason = 'schedule';
-      if (!enabled) { on = false; reason = 'disabled'; }
-      else if (!active) { on = false; reason = 'inactive'; }
-      else if (override) { on = override.on; reason = 'override'; }
+      if (!enabled) { level = 0; reason = 'disabled'; }
+      else if (!active) { level = 0; reason = 'inactive'; }
+      else if (override) { level = override.level; reason = 'override'; }
       return {
-        on,
+        level,
         reason,
-        scheduled: sch.on,
+        scheduled: sch.level,
         active,
         next: sch.next,
         wc: sch.wc,
@@ -82,20 +96,38 @@ module.exports = function (RED) {
       };
     }
 
+    function payload(level) {
+      switch (s.output) {
+        case 'num': return level;
+        case 'str': return level > 0 ? 'on' : 'off';
+        case 'value': return valueOf(level);
+        case 'name': return nameOf(level);
+        case 'object': return { level, value: valueOf(level), name: nameOf(level), state: level > 0 };
+        default: return level > 0;
+      }
+    }
+
     function info(st) {
       return {
-        state: st.on,
+        state: st.level > 0,
+        level: st.level,
+        name: nameOf(st.level),
+        value: valueOf(st.level),
         reason: st.reason,
-        scheduled: st.scheduled,
+        scheduled: st.scheduled > 0,
+        scheduledLevel: st.scheduled,
         enabled,
         active: st.active,
         next: st.next
           ? {
-            state: st.next.on,
+            state: st.next.level > 0,
+            level: st.next.level,
+            name: nameOf(st.next.level),
+            value: valueOf(st.next.level),
             date: st.next.dateKey,
             time: core.hhmm(st.next.minute),
-            label: st.next.label,
-            inMinutes: Math.max(0, Math.round(st.next.inMinutes)),
+            label: st.next.label, // a field – the same in every language (only status texts are translated)
+            inMinutes: Math.max(0, Math.ceil(st.next.inMinutes - 1e-6)),
           }
           : null,
         periodChange: st.periodChange,
@@ -105,22 +137,24 @@ module.exports = function (RED) {
       };
     }
 
-    const value = (st) => (st.on ? s.values[0] : s.values[1]);
-
+    /** Status at the dot: current time · state · how long it still lasts. */
     function showStatus(st) {
-      const next = st.next ? st.next.label : null;
+      const next = st.next;
+      const now = st.wc.hhmm;
       let fill;
       let shape;
       let text;
-      if (st.reason === 'disabled') [fill, shape, text] = ['yellow', 'ring', 'disabled · OFF'];
+      if (st.reason === 'disabled') [fill, shape, text] = ['yellow', 'ring', `${now} · ${T('disabled')} · ${nameOf(0)}`];
       else if (st.reason === 'inactive') {
-        [fill, shape, text] = ['grey', 'ring', 'inactive' + (st.periodChange ? ` · from ${st.periodChange}` : '')];
+        [fill, shape, text] = ['grey', 'ring', `${now} · ${T('inactive')}` + (st.periodChange ? ` · ${T('fromDate', { d: st.periodChange })}` : '')];
       } else {
-        const label = (st.on ? 'ON' : 'OFF') + (st.reason === 'override' ? ' (manual)' : '');
-        if (next) text = st.on ? `${label} · until ${next}` : `${label} · ON at ${next}`;
-        else text = st.on ? `${label} · always` : `${label} · no ON times`;
-        fill = st.reason === 'override' ? 'blue' : st.on ? 'green' : 'grey';
-        shape = st.on ? 'dot' : 'ring';
+        const label = nameOf(st.level) + (st.reason === 'override' ? ` (${T('manual')})` : '');
+        let rest;
+        if (next) rest = T('left', { t: i18n.remaining(lang, Math.ceil(next.inMinutes - 1e-6)) });
+        else rest = st.level > 0 ? T('always') : T('nothing');
+        text = `${now} · ${label} · ${rest}`;
+        fill = st.reason === 'override' ? 'blue' : st.level > 0 ? 'green' : 'grey';
+        shape = st.level > 0 ? 'dot' : 'ring';
       }
       const sig = fill + shape + text;
       if (sig !== shownStatus) {
@@ -131,7 +165,8 @@ module.exports = function (RED) {
 
     function publish(st) {
       if (!key) return;
-      const data = { value: value(st), ...info(st) };
+      // value = what the node sends (payload); stateValue = the configured value of the state
+      const data = { ...info(st), value: payload(st.level), stateValue: valueOf(st.level) };
       const sig = JSON.stringify(data);
       if (sig === published) return;
       published = sig;
@@ -145,16 +180,16 @@ module.exports = function (RED) {
     }
 
     function message(msg, st) {
-      msg.payload = value(st);
+      msg.payload = payload(st.level);
       if (topic) msg.topic = topic;
       msg.calendar = info(st);
       return msg;
     }
 
-    /** Every minute (at hh:mm:00): sends a message when the output changed. */
+    /** Every minute (at hh:mm:00): sends a message when the state changed. */
     function tick() {
       const st = compute();
-      const changed = !last || last.on !== st.on;
+      const changed = !last || last.level !== st.level;
       refresh(st);
       if (changed) node.send(message({}, st));
     }
@@ -170,7 +205,7 @@ module.exports = function (RED) {
     }
 
     if (s.error) {
-      node.status({ fill: 'red', shape: 'ring', text: `config error: ${s.error}` });
+      node.status({ fill: 'red', shape: 'ring', text: T('configError', { e: s.error }) });
     } else {
       refresh(compute());
       plan();
@@ -202,10 +237,17 @@ module.exports = function (RED) {
       if (cmd === 'enable') enabled = true;
       else if (cmd === 'disable') enabled = false;
       else if (cmd === 'auto' || cmd === 'reset') override = null;
-      else if (cmd === 'on' || cmd === 'off' || cmd === 'toggle') {
+      else if (cmd === 'on' || cmd === 'off' || cmd === 'toggle' || msg.level !== undefined) {
         const now = compute();
-        const on = cmd === 'toggle' ? !now.on : cmd === 'on';
-        override = { on, scheduled: now.scheduled };
+        let level;
+        if (msg.level !== undefined) {
+          level = Number(msg.level);
+          if (!Number.isInteger(level) || level < 0 || level > core.MAX_STATE) {
+            return done(new Error(`AFYA week calendar: msg.level must be 0–${core.MAX_STATE}`));
+          }
+        } else if (cmd === 'toggle') level = now.level > 0 ? 0 : 1;
+        else level = cmd === 'on' ? 1 : 0;
+        override = { level, scheduled: now.scheduled };
       }
 
       const st = compute();

@@ -3,6 +3,7 @@
   (C) 2026 Marcin Chuć · MIT
 -->
 <script src="resources/node-red-contrib-afya-week-calendar/week-core.js"></script>
+<script src="resources/node-red-contrib-afya-week-calendar/week-i18n.js"></script>
 <script src="resources/node-red-contrib-afya-week-calendar/week-editor.js"></script>
 
 <style>
@@ -34,6 +35,21 @@
 
   /* week calendar – form */
   .afya-wc .afya-wc-tabrow { margin-bottom: 0; }
+  .afya-wc .afya-wc-clockrow { display: flex; align-items: center; }
+  .afya-wc .afya-wc-clockrow > label { flex: 0 0 auto; margin-bottom: 0; }
+  .afya-wc .afya-wc-clock {
+    display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 1px;
+    width: 65%; min-height: 34px; box-sizing: border-box; padding: 4px 10px; border-radius: 4px; cursor: default;
+    border: 1px dashed var(--red-ui-form-input-border-color, #ccc);
+    background: var(--red-ui-secondary-background-disabled, #f3f3f3);
+  }
+  .afya-wc .afya-wc-clock-time {
+    font: 600 17px/22px Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: .5px;
+    color: var(--red-ui-primary-text-color, #333);
+  }
+  .afya-wc .afya-wc-clock-date { color: var(--red-ui-primary-text-color, #555); }
+  .afya-wc .afya-wc-clock-zone { flex-basis: 100%; font-size: 11px; line-height: 15px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-wc .afya-wc-clock-zone b { color: var(--red-ui-primary-text-color, #555); }
   .afya-wc #afya-wc-tabs-content { position: relative; }
   .afya-wc #afya-wc-tab-settings { overflow-y: auto; height: 100%; padding-right: 4px; box-sizing: border-box; }
   .afya-wc #afya-wc-tab-week { height: 100%; padding-top: 8px; box-sizing: border-box; }
@@ -41,6 +57,14 @@
   .afya-wc .afya-summary b.awc-on { color: #2f7d6b; }
   .afya-wc .awc-warn { color: var(--red-ui-text-color-error, #AD1625); }
   .afya-wc #node-input-timezone.input-error { border-color: var(--red-ui-form-input-border-error-color, #AD1625); }
+  .afya-wc .afya-wc-states-head { display: flex; gap: 8px; margin: 0 0 4px 44px; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-wc .afya-wc-states-head span:first-child { width: 38%; }
+  .afya-wc .afya-wc-state { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .afya-wc .afya-wc-state-n { width: 18px; text-align: right; font-weight: 700; }
+  .afya-wc .afya-wc-state input.afya-wc-state-name { width: 38%; margin: 0; }
+  .afya-wc .afya-wc-state .red-ui-typedInput-container { flex: 1 1 auto; width: auto !important; }
+  .afya-wc .afya-wc-state-basal { flex: 0 0 auto; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-wc .afya-wc-states-actions { display: flex; gap: 6px; margin: 4px 0 10px 44px; }
   .afya-wc .afya-wc-period { display: flex; align-items: center; gap: 8px; }
   .afya-wc .afya-wc-period input[type="date"] { width: 150px; margin: 0; }
   .afya-wc .afya-wc-period label { width: auto; margin: 0 0 0 6px; cursor: pointer; white-space: nowrap; }
@@ -58,12 +82,36 @@
   .awc button { font-family: inherit; }
   .awc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
   .awc-bar .red-ui-button-small { height: 26px; line-height: 24px; min-width: 26px; padding: 0 7px; font-size: 12px; }
-  .awc-modes { display: inline-flex; }
-  .awc-modes .awc-mode:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .awc-modes .awc-mode:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-  .awc-mode.selected[data-mode="on"] { background: var(--awc-on); border-color: var(--awc-on); color: #fff; }
-  .awc-mode.selected[data-mode="off"] { background: var(--awc-off); border-color: var(--awc-off); color: #fff; }
-  .awc-bar .red-ui-button.selected:not(.awc-mode) { background: var(--red-ui-secondary-background-selected, #e0e0e0); }
+  .awc-states { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .awc-bar .awc-schip { display: inline-flex; align-items: center; gap: 3px; max-width: 160px; }
+  .awc-schip-n { font-weight: 700; }
+  .awc-schip-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; }
+  .awc .awc-bar .awc-schip.selected {
+    background: var(--awc-chip, #A8DDCB) !important; border-color: var(--awc-chip-edge, #4FA88C) !important;
+    color: #222 !important; box-shadow: inset 0 0 0 1px var(--awc-chip-edge, #4FA88C);
+  }
+  .awc-bar .awc-schip-add { color: var(--awc-on); }
+  .awc-bar .red-ui-button.selected:not(.awc-schip) { background: var(--red-ui-secondary-background-selected, #e0e0e0); }
+  .awc-dot {
+    display: inline-block; flex: 0 0 auto; width: 10px; height: 10px; box-sizing: border-box; border-radius: 3px;
+    border: 1px solid transparent; vertical-align: -1px; margin-right: 3px;
+  }
+  .awc-tot { margin-right: 10px; white-space: nowrap; }
+  .awc-tip-over { margin-left: 4px; font-weight: 400; opacity: .9; }
+  .awc-ov-line { display: flex; align-items: center; gap: 6px; margin: 3px 0; flex-wrap: wrap; }
+  .awc-ov-new { font-size: 13px; }
+  .awc-ov-times { color: var(--red-ui-secondary-text-color, #888); }
+  .awc-choice { display: flex; gap: 8px; margin: 12px 0 2px; }
+  .awc .awc-choice .red-ui-button {
+    flex: 1 1 0; height: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+    padding: 8px 10px; text-align: left; white-space: normal; line-height: 1.35;
+  }
+  .awc-choice .red-ui-button i { color: var(--awc-on); }
+  .awc-choice .red-ui-button span { font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-mrow-top { align-items: flex-start; }
+  .awc-mrow input.awc-sname, .awc-mrow input.awc-svalue { flex: 1 1 auto; margin: 0; }
+  .awc .awc-mstates .awc-chip { display: inline-flex; align-items: center; }
+  .awc .awc-mstates .awc-chip.selected { background: var(--awc-chip); border-color: var(--awc-chip-edge); color: #222; box-shadow: inset 0 0 0 1px var(--awc-chip-edge); }
   .awc [hidden] { display: none !important; }
   .awc .awc-bar select.awc-snap { height: 26px; width: auto !important; padding: 0 4px; margin: 0; font-size: 12px; }
   .awc-gap { width: 4px; }
@@ -79,7 +127,7 @@
   .awc-help-legend { margin-top: 4px; color: var(--red-ui-secondary-text-color, #888); }
   .awc-lg { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; border-radius: 2px; margin-left: 4px; }
   .awc-lg-fuzz { background: repeating-linear-gradient(-45deg, rgba(232, 150, 30, .55) 0 3px, transparent 3px 6px); }
-  .awc-lg-real { width: 4px; background: #24584c; }
+  .awc-lg-real { width: 4px; background: #4FA88C; }
   .awc-lg-now { height: 2px; vertical-align: 3px; background: #d9534f; }
 
   .awc-scroll {
@@ -131,9 +179,9 @@
     position: absolute; left: 2px; right: 6px; box-sizing: border-box; z-index: 3;
     border-radius: 5px; border-left: 3px solid var(--awc-on); background: var(--awc-on-bg);
     box-shadow: 0 1px 2px rgba(0, 0, 0, .12); overflow: hidden; cursor: grab; touch-action: none;
-    padding: 1px 3px 0; font-size: 10px; line-height: 12px; color: var(--red-ui-primary-text-color, #333);
+    padding: 1px 3px 0; font-size: 10px; line-height: 12px; color: #2b2b2b;
   }
-  .awc-seg:hover { background: var(--awc-on-bg-hover); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+  .awc-seg:hover { filter: brightness(.97); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
   .awc-seg:active { cursor: grabbing; }
   .awc-seg.awc-cont-top { border-top-left-radius: 0; border-top-right-radius: 0; }
   .awc-seg.awc-cont-bot { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -155,6 +203,10 @@
   }
   .awc-mode-off .awc-seg, .awc-alt .awc-seg { pointer-events: none; }
   .awc-mode-off .awc-seg { filter: saturate(.7); }
+  .awc-seg-dim { opacity: .5; pointer-events: none; filter: saturate(.6); }
+  .awc-seg-active { box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+  .awc-seg.awc-seg-now { box-shadow: 0 0 0 2px var(--awc-edge, #4FA88C), 0 2px 8px rgba(0, 0, 0, .25); z-index: 5; }
+  .awc-seg-dim.awc-seg-now { opacity: .8; }
 
   .awc-draft, .awc-ghost {
     position: absolute; left: 2px; right: 2px; z-index: 8; pointer-events: none; box-sizing: border-box;
@@ -168,13 +220,16 @@
     position: absolute; left: 0; right: 0; z-index: 4; pointer-events: none;
     background: repeating-linear-gradient(-45deg, rgba(232, 150, 30, .42) 0 3px, transparent 3px 6px);
   }
-  .awc-real { position: absolute; right: 1px; width: 3px; z-index: 6; border-radius: 2px; background: #24584c; pointer-events: none; }
+  .awc-real { position: absolute; right: 1px; width: 3px; z-index: 6; border-radius: 2px; background: #4FA88C; pointer-events: none; }
   .awc-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #d9534f; z-index: 7; pointer-events: none; }
   .awc-now span {
-    position: absolute; left: 1px; top: -8px; padding: 0 3px; border-radius: 3px;
-    background: #d9534f; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px;
+    position: absolute; left: 1px; top: -8px; display: inline-flex; align-items: center; padding: 0 3px; border-radius: 3px;
+    background: #d9534f; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; white-space: nowrap;
   }
-  .awc-foot { display: flex; gap: 8px; align-items: center; padding: 4px 2px 0; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-now span .awc-dot { width: 8px; height: 8px; margin-right: 2px; border-color: #fff !important; }
+  .awc-foot { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 4px 2px 0; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-nowtxt { color: var(--red-ui-primary-text-color, #444); font-size: 12px; }
+  .awc-nowtxt > b:first-child { color: #d9534f; }
 
   .awc-tip {
     position: fixed; z-index: 2000; pointer-events: none; white-space: nowrap;
@@ -210,7 +265,7 @@
   }
   .awc-modal h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; }
   .awc-modal h4 i { color: var(--awc-on); }
-  .awc-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--awc-on); }
+  .awc-swatch { width: 12px; height: 12px; box-sizing: border-box; border-radius: 3px; border: 1px solid transparent; background: var(--awc-on); }
   .awc-mrow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
   .awc-mrow > label { width: 82px; flex: 0 0 auto; margin: 0; font-weight: 600; white-space: nowrap; }
   .awc-mrow input[type="time"] { width: 110px; margin: 0; }
@@ -260,27 +315,60 @@
       }
     };
     const DATE = /^\d{4}-\d{2}-\d{2}$/;
-    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const OUT_LABEL = { bool: 'true / false', num: '1 / 0', str: '"on" / "off"' };
+    const OUTPUTS = ['bool', 'num', 'value', 'name', 'object', 'str'];
+    /** Language of the labels in the open dialog ('en' | 'pl') and the system language of this browser. */
+    let currentLang = 'en';
+    const sysLocale = function () {
+      try {
+        return localStorage.getItem('editor-language') || navigator.language || '';
+      } catch (e) {
+        return navigator.language || '';
+      }
+    };
+    const T = function (k, v) {
+      return window.AfyaWeekI18n.t(currentLang, k, v);
+    };
+    const DEFAULT_STATES = [{ name: 'OFF', value: '', vt: 'num' }, { name: 'ON', value: '', vt: 'num' }];
     const ZOOM_KEY = 'afya-week-calendar-zoom';
 
     let editor = null; // the week grid of the open dialog
-    let server = null; // { timezone, envTZ, … } of the Node-RED host
+    let server = null; // { now, timezone, envTZ, … } of the Node-RED host
+    let clockOffset = 0; // server clock − this computer's clock, ms
+    let clockTimer = null;
+
+    /** Time on the Node-RED server (this computer's clock corrected by the measured difference). */
+    const serverNow = () => new Date(Date.now() + clockOffset);
+    const stopClock = function () {
+      if (clockTimer) clearTimeout(clockTimer);
+      clockTimer = null;
+    };
+    /** "UTC+01:00" for a time zone at a moment ('' = this computer). */
+    function utcOffset(tz, date) {
+      try {
+        const part = new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, timeZoneName: 'longOffset' })
+          .formatToParts(date)
+          .find(function (p) { return p.type === 'timeZoneName'; });
+        const v = part ? part.value.replace('GMT', 'UTC') : '';
+        return v === 'UTC' ? 'UTC+00:00' : v;
+      } catch (e) {
+        return '';
+      }
+    }
 
     function niceDate(key, yearly) {
       if (!key) return '';
       const p = key.split('-');
-      return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + (yearly ? '' : ' ' + p[0]);
+      return Number(p[2]) + ' ' + T('months')[Number(p[1]) - 1] + (yearly ? '' : ' ' + p[0]);
     }
 
     function periodsText(periods) {
-      if (!periods.length) return '<b>never</b> – add a period';
+      if (!periods.length) return T('p_never');
       return periods
         .map(function (p) {
           const f = niceDate(p.from, p.yearly);
           const t = niceDate(p.to, p.yearly);
-          const txt = f && t ? f + ' – ' + t : f ? 'from ' + f : 'until ' + t;
-          return '<b>' + txt + '</b>' + (p.yearly ? ' every year' : '');
+          const txt = f && t ? f + ' – ' + t : f ? T('p_from') + f : T('p_until') + t;
+          return '<b>' + txt + '</b>' + (p.yearly ? T('p_yearly') : '');
         })
         .join(', ');
     }
@@ -292,8 +380,8 @@
       icon: 'font-awesome/fa-calendar',
       inputs: 1,
       outputs: 1,
-      inputLabels: 'any message = current state · "on" / "off" / "toggle" / "auto" · "enable" / "disable" · msg.schedule',
-      outputLabels: 'msg.payload = ON / OFF (true/false, 1/0 or "on"/"off") on every change',
+      inputLabels: 'any message = current state · "on" / "off" / "toggle" / msg.level / "auto" · "enable" / "disable" · msg.schedule',
+      outputLabels: 'msg.payload = the state (number, value, name, all of them or true/false) on every change',
       defaults: {
         name: { value: '' },
         schedule: {
@@ -303,6 +391,12 @@
           },
         },
         snap: { value: 15 },
+        states: {
+          value: DEFAULT_STATES,
+          validate: function (v) {
+            return v === undefined || (Array.isArray(v) && v.length >= 2 && v.length <= 16);
+          },
+        },
         timezone: { value: '', validate: validZone },
         randomize: {
           value: 0,
@@ -323,6 +417,7 @@
         outputType: { value: 'bool' },
         topic: { value: '' },
         sendOnStart: { value: true },
+        lang: { value: 'auto' },
         variableName: { value: '' },
         scope: { value: 'global' },
       },
@@ -335,6 +430,9 @@
       oneditprepare: function () {
         const node = this;
         const core = window.AfyaWeekCore;
+        const I = window.AfyaWeekI18n;
+        if (['auto', 'en', 'pl'].indexOf(this.lang) < 0) $('#node-input-lang').val('auto'); // older nodes
+        currentLang = I.resolve(this.lang || 'auto', sysLocale());
 
         // --- tabs
         const tabs = RED.tabs.create({
@@ -345,8 +443,8 @@
             if (editor && tab.id === 'afya-wc-tab-week') editor.refresh();
           },
         });
-        tabs.addTab({ id: 'afya-wc-tab-week', iconClass: 'fa fa-calendar', label: 'Week' });
-        tabs.addTab({ id: 'afya-wc-tab-settings', iconClass: 'fa fa-cog', label: 'Settings' });
+        tabs.addTab({ id: 'afya-wc-tab-week', iconClass: 'fa fa-calendar', label: T('f_week') });
+        tabs.addTab({ id: 'afya-wc-tab-settings', iconClass: 'fa fa-cog', label: T('f_settings') });
 
         // --- context variable (nodes are global by default, like the other AFYA nodes)
         const name = $('#node-input-variableName');
@@ -375,22 +473,15 @@
           const valid = validZone(v);
           const bz = browserZone();
           zone.toggleClass('input-error', !valid);
-          let html = valid ? '' : '<b class="awc-warn">Unknown time zone.</b> ';
+          let html = valid ? '' : '<b class="awc-warn">' + esc(T('tz_unknown')) + '</b> ';
           if (server) {
-            let now = '';
-            try {
-              const wc = core.wallClock(new Date(), server.timezone);
-              now = ', now ' + core.DAY_SHORT[wc.weekday] + ' ' + wc.hhmm;
-            } catch (e) {
-              now = '';
-            }
-            html += 'Node-RED server: <b>' + esc(server.timezone || '?') + '</b>' + now + ' · this browser: <b>' + esc(bz) + '</b>. ';
+            html += T('tz_server', { s: esc(server.timezone || '?'), b: esc(bz) }) + ' ';
             if (!v && server.timezone !== bz && bz) {
-              html += '<span class="awc-warn">The server runs in another time zone</span> (Docker often runs in UTC) – ' +
-                '<a href="#" id="afya-wc-usebrowser">use ' + esc(bz) + '</a>.';
-            } else if (!v) html += 'Empty = the server time zone.';
+              html += '<span class="awc-warn">' + esc(T('tz_other')) + '</span> ' + esc(T('tz_docker')) + ' ' +
+                '<a href="#" id="afya-wc-usebrowser">' + esc(T('tz_use', { b: bz })) + '</a>.';
+            } else if (!v) html += esc(T('tz_empty'));
           } else {
-            html += 'Empty = the time zone of the Node-RED server. This browser: <b>' + esc(bz) + '</b>.';
+            html += T('tz_emptyLong', { b: esc(bz) });
           }
           $('#afya-wc-tz-hint').html(html);
           $('#afya-wc-usebrowser').on('click', function (ev) {
@@ -400,9 +491,48 @@
         }
         zone.on('change input', function () {
           tzHint();
+          drawClock();
           summary();
           if (editor) editor.refresh();
         });
+
+        // --- live clock: the time and time zone the node works with (read only)
+        const savedZone = String(this.timezone || '').trim();
+        function drawClock() {
+          const box = $('#afya-wc-clock');
+          if (!box.length) return stopClock();
+          const now = serverNow();
+          const v = String(zone.val() || '').trim();
+          const valid = validZone(v);
+          const tz = effectiveZone();
+          let zoneName = tz;
+          try {
+            zoneName = new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined }).resolvedOptions().timeZone;
+          } catch (e) {
+            zoneName = tz;
+          }
+          const fmt = function (opts) {
+            return new Intl.DateTimeFormat(T('dateLocale'), Object.assign({ timeZone: tz || undefined }, opts)).format(now);
+          };
+          box.find('.afya-wc-clock-time').text(fmt({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }));
+          box.find('.afya-wc-clock-date').text(fmt({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+          let source;
+          if (!valid) source = '<span class="awc-warn">' + esc(T('c_unknown', { v: v })) + '</span>';
+          else if (v) source = esc(T('c_set'));
+          else source = esc(server ? T('c_server') : T('c_checking'));
+          if (valid && v !== savedZone) source += ' · ' + esc(T('c_afterDeploy'));
+          if (Math.abs(clockOffset) >= 30000) {
+            source += ' · <span class="awc-warn">' + esc(T('c_offset', { d: core.duration(Math.round(Math.abs(clockOffset) / 60000)) })) + '</span>';
+          }
+          const offset = /^(Etc\/)?(UTC|UCT|GMT|Zulu|Universal)$/.test(zoneName) ? '' : ' ' + utcOffset(tz, now);
+          box.find('.afya-wc-clock-zone').html((valid ? '<b>' + esc(zoneName) + '</b>' + offset + ' · ' : '') + source);
+        }
+        function tickClock() {
+          drawClock();
+          clockTimer = setTimeout(tickClock, 1000 - ((Date.now() + clockOffset) % 1000) + 15);
+        }
+        stopClock();
+        tickClock();
 
         // --- randomization
         $('#node-input-randomize')
@@ -418,7 +548,7 @@
         const plist = $('#afya-wc-periods')
           .css('min-height', '40px')
           .editableList({
-            addButton: 'period',
+            addButton: T('f_period'),
             removable: true,
             sortable: false,
             height: 'auto',
@@ -427,7 +557,8 @@
               $('<input type="date" class="afya-wc-from">').val(data.from || '').appendTo(row);
               $('<span>–</span>').appendTo(row);
               $('<input type="date" class="afya-wc-to">').val(data.to || '').appendTo(row);
-              const lab = $('<label class="afya-wc-yearly"><input type="checkbox"> every year</label>').appendTo(row);
+              const lab = $('<label class="afya-wc-yearly"><input type="checkbox"> <span class="afya-wc-yearly-t"></span></label>').appendTo(row);
+              lab.find('.afya-wc-yearly-t').text(T('f_everyYear'));
               lab.find('input').prop('checked', !!data.yearly);
               row.find('input').on('change input', summary);
               summary();
@@ -463,6 +594,108 @@
         $('#node-input-outputType, #node-input-sendOnStart').on('change', summary);
         name.on('change', summary);
 
+        // --- states 0–15: name + value
+        const stateBox = $('#afya-wc-states');
+        function renderStates(list) {
+          stateBox.empty();
+          core.normalizeStates(list).forEach(function (st, i) {
+            const row = $('<div class="afya-wc-state">').attr('data-i', i).appendTo(stateBox);
+            $('<span class="awc-dot">').css({ background: core.STATE_COLORS[i], borderColor: core.STATE_BORDERS[i] }).appendTo(row);
+            $('<span class="afya-wc-state-n">').text(i).appendTo(row);
+            $('<input type="text" class="afya-wc-state-name">').attr('placeholder', core.defaultStateName(i)).val(st.name).appendTo(row)
+              .on('input change', statesChanged);
+            const val = $('<input type="text" class="afya-wc-state-value">').val(st.value).appendTo(row);
+            val.typedInput({ types: ['num', 'str', 'bool', 'json'], default: st.vt });
+            val.typedInput('type', st.vt);
+            val.typedInput('value', st.value);
+            val.on('change', statesChanged);
+            if (i === 0) $('<span class="afya-wc-state-basal">').text(T('f_basal')).appendTo(row);
+          });
+          const n = stateBox.children().length;
+          $('#afya-wc-state-remove').prop('disabled', n <= 2);
+          $('#afya-wc-state-add').prop('disabled', n > core.MAX_STATE);
+        }
+        function readStates() {
+          const out = [];
+          stateBox.children('.afya-wc-state').each(function (i) {
+            const r = $(this);
+            const v = r.find('input.afya-wc-state-value');
+            const value = v.typedInput('value');
+            out.push({
+              name: String(r.find('.afya-wc-state-name').val() || '').trim() || core.defaultStateName(i),
+              value: value === undefined || value === null ? '' : String(value),
+              vt: v.typedInput('type') || 'num',
+            });
+          });
+          return out.length >= 2 ? out : DEFAULT_STATES.slice();
+        }
+        function updateOutputOptions() {
+          const two = stateBox.children().length <= 2;
+          const sel = $('#node-input-outputType');
+          sel.find('option[value="bool"], option[value="str"]').prop('disabled', !two).toggle(two);
+          if (!two && (sel.val() === 'bool' || sel.val() === 'str')) sel.val('num');
+          $('#afya-wc-out-hint').html(two ? T('f_outHint2') : T('f_outHintMany'));
+        }
+        function statesChanged() {
+          updateOutputOptions();
+          if (editor) editor.refresh();
+          summary();
+        }
+        function addState(name, value) {
+          const list = readStates();
+          if (list.length > core.MAX_STATE) return undefined;
+          const v = value === undefined ? '' : String(value).trim();
+          const numeric = v === '' || Number.isFinite(Number(v));
+          list.push({ name: String(name || '').trim() || core.defaultStateName(list.length), value: v, vt: numeric ? 'num' : 'str' });
+          renderStates(list);
+          statesChanged();
+          return list.length - 1;
+        }
+        /** Painted states without a row (e.g. after an import) get one. */
+        function ensureStates() {
+          if (!editor) return;
+          const list = readStates();
+          const need = core.maxState(editor.getDays()) + 1;
+          if (need <= list.length) return;
+          for (let i = list.length; i < need; i++) list.push({ name: core.defaultStateName(i), value: '', vt: 'num' });
+          renderStates(list);
+          updateOutputOptions();
+        }
+        renderStates(this.states || DEFAULT_STATES);
+        $('#afya-wc-state-add').on('click', function () {
+          const i = addState('', '');
+          if (i !== undefined) stateBox.children().eq(i).find('.afya-wc-state-name').trigger('focus').trigger('select');
+        });
+        $('#afya-wc-state-remove').on('click', function () {
+          const list = readStates();
+          if (list.length <= 2) return;
+          const n = list.length - 1;
+          const used = editor ? core.stateMinutes(editor.getDays())[n] || 0 : 0;
+          const remove = function () {
+            if (used && editor) {
+              editor.setDays(editor.getDays().map(function (d) {
+                return d.filter(function (r) { return r[2] !== n; });
+              }));
+            }
+            list.pop();
+            renderStates(list);
+            statesChanged();
+          };
+          if (!used) return remove();
+          const note = RED.notify(
+            T('rm_used', { n: n, name: esc(list[n].name), d: core.duration(used), base: esc(list[0].name) }),
+            {
+              modal: true,
+              fixed: true,
+              type: 'warning',
+              buttons: [
+                { text: T('rm_cancel'), click: function () { note.close(); } },
+                { text: T('rm_ok'), class: 'primary', click: function () { note.close(); remove(); } },
+              ],
+            },
+          );
+        });
+
         // --- settings for export / import
         function getSettings() {
           return {
@@ -472,14 +705,19 @@
             periods: readPeriods(),
             outputType: $('#node-input-outputType').val(),
             sendOnStart: $('#node-input-sendOnStart').is(':checked'),
+            states: readStates(),
           };
         }
         function applySettings(s) {
           if (typeof s.timezone === 'string') zone.val(s.timezone);
           if (s.randomize !== undefined) $('#node-input-randomize').val(Number(s.randomize) || 0);
           if (Array.isArray(s.periods)) setPeriods(s.periods);
+          if (Array.isArray(s.states) && s.states.length >= 2) renderStates(s.states);
+          updateOutputOptions();
           if (s.periodMode) $('#node-input-periodMode').val(s.periodMode === 'periods' ? 'periods' : 'always');
-          if (OUT_LABEL[s.outputType]) $('#node-input-outputType').val(s.outputType);
+          if (OUTPUTS.indexOf(s.outputType) >= 0 && !$('#node-input-outputType option[value="' + s.outputType + '"]').prop('disabled')) {
+            $('#node-input-outputType').val(s.outputType);
+          }
           if (typeof s.sendOnStart === 'boolean') $('#node-input-sendOnStart').prop('checked', s.sendOnStart);
           $('#node-input-periodMode').trigger('change');
           zone.trigger('change');
@@ -506,6 +744,7 @@
                 periods: n.periods || [],
                 outputType: n.outputType || 'bool',
                 sendOnStart: n.sendOnStart !== false,
+                states: n.states || DEFAULT_STATES,
               },
             });
           });
@@ -521,31 +760,57 @@
           const periodMode = $('#node-input-periodMode').val();
           const periods = periodMode === 'periods' ? readPeriods() : [];
           const total = core.totalMinutes(days);
+          const stList = readStates();
+          const many = stList.length > 2;
+          const nm = function (lv) {
+            return esc(stList[lv] ? stList[lv].name : core.defaultStateName(lv)) + (many ? ' <small>(' + lv + ')</small>' : '');
+          };
           let text = '';
           try {
-            const r = core.evaluate(days, { tz: tz, randomize: R, seed: node.id }, new Date());
+            const r = core.evaluate(days, { tz: tz, randomize: R, seed: node.id }, serverNow());
             const usable = periods.filter(function (p) { return (!p.from || DATE.test(p.from)) && (!p.to || DATE.test(p.to)); });
             const active = periodMode !== 'periods' || (usable.length > 0 && core.inPeriods(usable, r.wc.dateKey));
-            text = 'Now <b>' + core.DAY_SHORT[r.wc.weekday] + ' ' + r.wc.hhmm + '</b> (' + esc(tz || browserZone()) + '): ';
+            const label = function (nx) {
+              return I.pointLabel(currentLang, nx.weekday, core.hhmm(nx.minute), nx.dateKey === r.wc.dateKey);
+            };
+            text = T('s_now');
             if (!active) {
               const change = usable.length ? core.nextPeriodChange(usable, r.wc.dateKey) : null;
-              text += '<b>OFF</b> – outside the active period' + (change ? ', active from <b>' + niceDate(change) + '</b>' : '') + '.';
-            } else if (r.on) {
-              text += '<b class="awc-on">ON</b>' + (r.next ? ' until <b>' + r.next.label + '</b>' : ' – always') + '.';
+              text += '<b>' + nm(0) + '</b> – ' + esc(T('s_outside')) + (change ? ', ' + esc(T('s_activeFrom')) + ' <b>' + niceDate(change) + '</b>' : '') + '.';
             } else {
-              text += '<b>OFF</b>' + (r.next ? ', ON at <b>' + r.next.label + '</b>' : ' – no ON times yet') + '.';
+              text += '<b' + (r.level ? ' class="awc-on"' : '') + '>' + nm(r.level) + '</b>';
+              if (!r.next) text += esc(T('s_always'));
+              else if (!many && r.level > 0) text += esc(T('s_until')) + '<b>' + label(r.next) + '</b>';
+              else text += T('s_then', { name: '<b>' + nm(r.next.level) + '</b>', t: '<b>' + label(r.next) + '</b>' });
+              text += '.';
             }
           } catch (e) {
-            text = '<b class="awc-warn">Check the settings:</b> ' + esc(e.message);
+            text = '<b class="awc-warn">' + esc(T('s_check')) + '</b> ' + esc(e.message);
           }
-          text += '<br>' + core.duration(total).replace(' 0 min', '') + ' ON a week';
-          if (R) text += ' · every switch moves randomly by up to <b>±' + R + ' min</b>, different every day';
-          if (periodMode === 'periods') text += ' · active ' + periodsText(periods);
+          if (many) {
+            const per = core.stateMinutes(days);
+            text += '<br>' + esc(T('s_week')) + stList.map(function (st, i) {
+              return per[i] ? esc(st.name) + ' ' + core.duration(per[i]) : '';
+            }).filter(Boolean).join(' · ');
+          } else {
+            text += '<br>' + esc(T('s_weekOne', { d: core.duration(total), name: stList[1].name }));
+          }
+          if (R) text += ' · ' + T('s_random', { n: R });
+          if (periodMode === 'periods') text += ' · ' + T('s_active', { p: periodsText(periods) });
           const out = $('#node-input-outputType').val();
-          text += '.<br>Sends <code>' + esc(OUT_LABEL[out] || OUT_LABEL.bool) + '</code> on every change' +
-            ($('#node-input-sendOnStart').is(':checked') ? ' and after deploy' : '') + '; any message gets the current state';
+          let outText = esc(T('out_' + (OUTPUTS.indexOf(out) >= 0 ? out : 'bool')));
+          if (out === 'value') {
+            outText += ' (' + stList.map(function (st, i) {
+              let v = st.value;
+              if (st.vt === 'num' && v === '') v = String(i);
+              if (st.vt === 'str') v = '"' + v + '"';
+              return i + ' → ' + esc(v);
+            }).join(', ') + ')';
+          } else if (out === 'num') outText += ' (0–' + (stList.length - 1) + ')';
+          text += '.<br>' + T('s_sends', { x: outText }) +
+            ($('#node-input-sendOnStart').is(':checked') ? esc(T('s_afterDeploy')) : '') + esc(T('s_anyMsg'));
           const key = plainKey(name.typedInput('value'));
-          text += key ? ' · state in <code>' + name.typedInput('type') + '.' + esc(key) + '</code>.' : '.';
+          text += key ? T('s_ctx', { v: name.typedInput('type') + '.' + esc(key) }) + '.' : '.';
           $('#afya-wc-summary').html(text);
         }
 
@@ -560,13 +825,22 @@
           days: this.schedule,
           snap: this.snap,
           zoom: Number.isFinite(zoom) && localStorage.getItem(ZOOM_KEY) !== null ? zoom : 2,
+          now: serverNow,
+          getLang: function () {
+            return currentLang;
+          },
           getPreview: function () {
             return { tz: effectiveZone(), randomize: Number($('#node-input-randomize').val()) || 0, seed: node.id };
           },
           getSettings: getSettings,
           applySettings: applySettings,
           otherNodes: otherNodes,
-          onChange: summary,
+          getStates: readStates,
+          onAddState: addState,
+          onChange: function () {
+            ensureStates();
+            summary();
+          },
           onZoom: function (z) {
             try {
               localStorage.setItem(ZOOM_KEY, String(z));
@@ -576,11 +850,47 @@
           },
         });
 
+        // --- language of the labels: system (Polish only for a Polish system, English for all others) / English / Polski
+        function applyLang() {
+          currentLang = I.resolve($('#node-input-lang').val(), sysLocale());
+          const form = $('.afya-wc');
+          form.find('[data-t]').each(function () {
+            $(this).html(T($(this).attr('data-t')));
+          });
+          form.find('[data-t-ph]').each(function () {
+            $(this).attr('placeholder', T($(this).attr('data-t-ph')));
+          });
+          form.find('[data-t-title]').each(function () {
+            $(this).attr('title', T($(this).attr('data-t-title')));
+          });
+          $('#node-input-lang option[value="auto"]').text(T('f_langAuto', { l: I.resolve('auto', sysLocale()) === 'pl' ? 'Polski' : 'English' }));
+          tabs.renameTab('afya-wc-tab-week', T('f_week'));
+          tabs.renameTab('afya-wc-tab-settings', T('f_settings'));
+          $('#afya-wc-periods').closest('.red-ui-editableList').find('.red-ui-editableList-addButton')
+            .html('<i class="fa fa-plus"></i> ' + esc(T('f_period')));
+          $('.afya-wc-yearly-t').text(T('f_everyYear'));
+          $('.afya-wc-state-basal').text(T('f_basal'));
+        }
+        $('#node-input-lang').on('change', function () {
+          applyLang();
+          updateOutputOptions();
+          tzHint();
+          drawClock();
+          summary();
+          if (editor) editor.relabel();
+        });
+
+        applyLang();
+        ensureStates();
+        updateOutputOptions();
         tzHint();
         summary();
+        const asked = Date.now();
         $.getJSON('afya-week-calendar/server-time')
           .done(function (data) {
             server = data;
+            if (typeof data.now === 'number') clockOffset = data.now - (asked + Date.now()) / 2;
+            drawClock();
             tzHint();
             summary();
             if (editor) editor.refresh();
@@ -590,6 +900,7 @@
           });
       },
       oneditsave: function () {
+        stopClock();
         if (editor) {
           this.schedule = editor.getDays();
           this.snap = editor.getSnap();
@@ -603,18 +914,32 @@
           if (p.from || p.to) periods.push(p);
         });
         this.periods = periods;
+        const states = [];
+        $('#afya-wc-states').children('.afya-wc-state').each(function (i) {
+          const r = $(this);
+          const v = r.find('input.afya-wc-state-value');
+          const value = v.typedInput('value');
+          states.push({
+            name: String(r.find('.afya-wc-state-name').val() || '').trim() || (i === 0 ? 'OFF' : i === 1 ? 'ON' : 'state ' + i),
+            value: value === undefined || value === null ? '' : String(value),
+            vt: v.typedInput('type') || 'num',
+          });
+        });
+        if (states.length >= 2) this.states = states;
         this.timezone = String($('#node-input-timezone').val() || '').trim();
         $('#node-input-timezone').val(this.timezone);
         this.randomize = Math.max(0, Math.round(Number($('#node-input-randomize').val()) || 0));
         $('#node-input-randomize').val(this.randomize);
       },
       oneditcancel: function () {
+        stopClock();
         if (editor) {
           editor.destroy();
           editor = null;
         }
       },
       oneditdelete: function () {
+        stopClock();
         if (editor) {
           editor.destroy();
           editor = null;
@@ -636,8 +961,16 @@
 <script type="text/html" data-template-name="afya-week-calendar">
   <div class="afya-form afya-wc">
     <div class="form-row">
-      <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-      <input type="text" id="node-input-name" placeholder="optional" style="width: 65%;">
+      <label for="node-input-name"><i class="fa fa-tag"></i> <span data-t="f_name">Name</span></label>
+      <input type="text" id="node-input-name" data-t-ph="f_optional" placeholder="optional" style="width: 65%;">
+    </div>
+    <div class="form-row afya-wc-clockrow">
+      <label><i class="fa fa-clock-o"></i> <span data-t="f_clock">Current time</span></label>
+      <div class="afya-wc-clock" id="afya-wc-clock" data-t-title="f_clockTitle" title="Time and time zone this node works with – read only">
+        <span class="afya-wc-clock-time">--:--:--</span>
+        <span class="afya-wc-clock-date"></span>
+        <span class="afya-wc-clock-zone"></span>
+      </div>
     </div>
     <div class="form-row afya-wc-tabrow">
       <ul style="min-width: 420px; margin-bottom: 0;" id="afya-wc-tabs"></ul>
@@ -646,58 +979,78 @@
       <div id="afya-wc-tab-week"><div id="afya-wc-editor"></div></div>
 
       <div id="afya-wc-tab-settings" style="display: none;">
-        <div class="afya-section"><i class="fa fa-globe"></i> Time</div>
+        <div class="form-row afya-wc-langrow">
+          <label for="node-input-lang"><i class="fa fa-language"></i> <span data-t="f_lang">Labels</span></label>
+          <select id="node-input-lang" style="width: 65%;">
+            <option value="auto">system language</option>
+            <option value="en">English</option>
+            <option value="pl">Polski</option>
+          </select>
+        </div>
+
+        <div class="afya-section"><i class="fa fa-th-list"></i> <span data-t="f_states">States</span></div>
+        <div class="afya-wc-states-head"><span data-t="f_statesName">name</span><span data-t="f_statesValue">value</span></div>
+        <div id="afya-wc-states"></div>
+        <div class="afya-wc-states-actions">
+          <button type="button" class="red-ui-button red-ui-button-small" id="afya-wc-state-add"><i class="fa fa-plus"></i> <span data-t="f_stateAdd">add a state</span></button>
+          <button type="button" class="red-ui-button red-ui-button-small" id="afya-wc-state-remove"><i class="fa fa-minus"></i> <span data-t="f_stateRemove">remove the last</span></button>
+        </div>
+        <div class="afya-hint" style="margin-left: 0;" data-t="f_statesHint"></div>
+
+        <div class="afya-section"><i class="fa fa-globe"></i> <span data-t="f_time">Time</span></div>
         <div class="form-row">
-          <label for="node-input-timezone"><i class="fa fa-clock-o"></i> Time zone</label>
-          <input type="text" id="node-input-timezone" list="afya-wc-tzlist" placeholder="server time zone" autocomplete="off" style="width: 65%;">
+          <label for="node-input-timezone"><i class="fa fa-clock-o"></i> <span data-t="f_tz">Time zone</span></label>
+          <input type="text" id="node-input-timezone" list="afya-wc-tzlist" data-t-ph="f_tzPh" placeholder="server time zone" autocomplete="off" style="width: 65%;">
           <datalist id="afya-wc-tzlist"></datalist>
         </div>
         <div class="afya-hint" id="afya-wc-tz-hint"></div>
         <div class="form-row">
-          <label for="node-input-randomize"><i class="fa fa-random"></i> Randomize</label>
+          <label for="node-input-randomize"><i class="fa fa-random"></i> <span data-t="f_random">Randomize</span></label>
           <input type="text" id="node-input-randomize" style="width: 70px;">
-          <span class="afya-unit">± minutes</span>
+          <span class="afya-unit" data-t="f_randomUnit">± minutes</span>
         </div>
-        <div class="afya-hint">Every switching time moves by a random amount up to ± this, different every day – e.g. lights
-          while you are away. A short ON/OFF time never disappears. <b>0</b> = exact times.</div>
+        <div class="afya-hint" data-t="f_randomHint"></div>
 
-        <div class="afya-section"><i class="fa fa-calendar-check-o"></i> Active period</div>
+        <div class="afya-section"><i class="fa fa-calendar-check-o"></i> <span data-t="f_periodSection">Active period</span></div>
         <div class="form-row">
-          <label for="node-input-periodMode"><i class="fa fa-power-off"></i> Active</label>
+          <label for="node-input-periodMode"><i class="fa fa-power-off"></i> <span data-t="f_active">Active</span></label>
           <select id="node-input-periodMode" style="width: 65%;">
-            <option value="always">always</option>
-            <option value="periods">only from … to … (periods below)</option>
+            <option value="always" data-t="f_always">always</option>
+            <option value="periods" data-t="f_periods">only from … to … (periods below)</option>
           </select>
         </div>
         <div class="form-row afya-wc-periods-row"><ol id="afya-wc-periods"></ol></div>
-        <div class="afya-hint afya-wc-periods-row" style="margin-left: 0;">Both dates inclusive, an empty date = open end.
-          <b>every year</b> repeats it yearly, e.g. a heating season 1 Dec – 31 Mar. Outside the periods the node is OFF.</div>
+        <div class="afya-hint afya-wc-periods-row" style="margin-left: 0;" data-t="f_periodsHint"></div>
 
-        <div class="afya-section"><i class="fa fa-sign-out"></i> Output</div>
+        <div class="afya-section"><i class="fa fa-sign-out"></i> <span data-t="f_output">Output</span></div>
         <div class="form-row">
-          <label for="node-input-outputType"><i class="fa fa-toggle-on"></i> Payload</label>
+          <label for="node-input-outputType"><i class="fa fa-toggle-on"></i> <span data-t="f_payload">Payload</span></label>
           <select id="node-input-outputType" style="width: 65%;">
-            <option value="bool">true / false</option>
-            <option value="num">1 / 0</option>
-            <option value="str">"on" / "off"</option>
+            <option value="bool" data-t="f_outBool">true / false (state above 0 = true)</option>
+            <option value="num" data-t="f_outNum">state number (0, 1, 2 …)</option>
+            <option value="value" data-t="f_outValue">value of the state</option>
+            <option value="name" data-t="f_outName">name of the state</option>
+            <option value="object" data-t="f_outObj">number + value + name (object)</option>
+            <option value="str" data-t="f_outStr">"on" / "off"</option>
           </select>
         </div>
+        <div class="afya-hint" id="afya-wc-out-hint"></div>
         <div class="form-row">
-          <label for="node-input-topic"><i class="fa fa-tasks"></i> Topic</label>
-          <input type="text" id="node-input-topic" placeholder="optional" style="width: 65%;">
+          <label for="node-input-topic"><i class="fa fa-tasks"></i> <span data-t="f_topic">Topic</span></label>
+          <input type="text" id="node-input-topic" data-t-ph="f_optional" placeholder="optional" style="width: 65%;">
         </div>
         <div class="afya-check">
           <input type="checkbox" id="node-input-sendOnStart">
-          <label for="node-input-sendOnStart">Send the state after deploy / restart</label>
+          <label for="node-input-sendOnStart" data-t="f_sendOnStart">Send the state after deploy / restart</label>
         </div>
 
-        <div class="afya-section"><i class="fa fa-database"></i> Context variable</div>
+        <div class="afya-section"><i class="fa fa-database"></i> <span data-t="f_ctx">Context variable</span></div>
         <div class="form-row">
-          <label for="node-input-variableName"><i class="fa fa-globe"></i> Variable</label>
+          <label for="node-input-variableName"><i class="fa fa-globe"></i> <span data-t="f_variable">Variable</span></label>
           <input type="text" id="node-input-variableName" style="width: 65%;">
           <input type="hidden" id="node-input-scope">
         </div>
-        <div class="afya-hint">Holds <code>{ value, state, reason, next, … }</code>. Choose <b>global</b> to read it from any flow.</div>
+        <div class="afya-hint" data-t="f_ctxHint"></div>
       </div>
     </div>
     <div class="afya-summary" id="afya-wc-summary-box"><i class="fa fa-info-circle"></i><span id="afya-wc-summary"></span></div>
@@ -705,62 +1058,81 @@
 </script>
 
 <script type="text/html" data-help-name="afya-week-calendar">
-  <p>Weekly time switch. Paint the ON times on a week calendar – the node sends <code>true</code> / <code>false</code>
-    (or <code>1</code> / <code>0</code>) whenever the time of day in the chosen time zone enters or leaves them.
-    Optionally every switching time moves randomly (presence simulation) and the node is active only in given periods.</p>
+  <p>Weekly time switch with <b>states</b>. Paint the week on a calendar – the node sends the current state whenever the time of
+    day in the chosen time zone moves into another one. With two states (0 = OFF, 1 = ON) it is a plain on/off switch
+    (<code>true</code> / <code>false</code>); with more states every painted time has its own state, e.g. heating
+    0 = 22 °C, 1 = 22.5 °C, 2 = 23.5 °C – one node instead of several calendars and a function choosing the highest one.</p>
+
+  <h3>States</h3>
+  <p><b>State 0</b> is basal – all time that is not painted. States <b>1–15</b> are painted and never overlap. Every state has a
+    <b>name</b> and a <b>value</b> (number, text, true/false or JSON) – set them in <i>Settings → States</i> or with <b>+</b> on the toolbar.</p>
 
   <h3>Week (painting)</h3>
   <ul>
-    <li><b>Drag</b> on the grid – paint an ON time; drag sideways for several days at once.</li>
-    <li><b>Click</b> an empty place – exact times, more days, overnight (<code>22:00 → 06:00</code>).</li>
+    <li><b>Pick a state</b> on the toolbar (keys <b>0</b>–<b>9</b>) – only its blocks can be moved and edited, the others are dimmed.</li>
+    <li><b>Drag</b> on the grid – paint it; drag sideways for several days at once.</li>
+    <li><b>Click</b> an empty place – exact times, state, more days, overnight (<code>22:00 → 06:00</code>).</li>
     <li><b>Drag a block</b> – move · hold <b>Shift</b> – copy · top/bottom <b>edge</b> – stretch · <b>click</b> – edit.</li>
     <li><b>Ctrl/⌘ + click</b> on a block – cut out one grid step · <b>×</b> – delete.</li>
-    <li><b>OFF</b> mode or hold <b>Alt</b> – erase by dragging.</li>
+    <li><b>State 0</b> or hold <b>Alt</b> – erase by dragging; a click deletes a block.</li>
+    <li>Painting over <b>another state</b> asks: <i>cut at its edges</i> (the new state only fills free time) or
+      <i>paint over it</i> (the new state replaces it in that range). The answer can be remembered until the dialog closes.</li>
     <li><b>Day name</b> – copy / paste / copy to Mon–Fri / clear the day. <b>Ctrl/⌘+Z</b> – undo.</li>
-    <li><b>Export</b> / <b>Import</b> – copy the week (and settings) to another node, or pick another node in Import.</li>
+    <li><b>Export</b> / <b>Import</b> – copy the week, the states and the settings to another node.</li>
   </ul>
 
   <h3>Inputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">any</span></dt>
     <dd>Any message gets the current state (the message is passed on with the new <code>payload</code>).</dd>
+    <dt class="optional">level <span class="property-type">number</span></dt>
+    <dd>Manual state 0–15 until the schedule itself changes next time (like a thermostat).</dd>
     <dt class="optional">payload <span class="property-type">"on" | "off" | "toggle" | "auto"</span></dt>
-    <dd>Manual ON / OFF until the schedule itself changes next time (like a thermostat); <code>auto</code> ends it.</dd>
+    <dd>Manual state 1 / 0 until the next scheduled change; <code>auto</code> ends any manual state.</dd>
     <dt class="optional">payload <span class="property-type">"enable" | "disable"</span></dt>
-    <dd>Switches the node off (sends OFF) and on again. Also <code>msg.enable = true / false</code>. Resets on redeploy.</dd>
+    <dd>Switches the node off (sends state 0) and on again. Also <code>msg.enable = true / false</code>. Resets on redeploy.</dd>
     <dt class="optional">schedule <span class="property-type">string | object | array</span></dt>
-    <dd>Replaces the week until redeploy – the export (JSON or text, e.g. <code>"mon-fri 07:00-22:00"</code>),
-      <code>{ mon: ["07:00-09:00"], … }</code> or 7 lists of <code>[startMinute, endMinute]</code>.</dd>
+    <dd>Replaces the week until redeploy – the export (JSON or text, e.g. <code>"mon-fri 05:30-07:30=2, 07:30-12:00"</code>;
+      <code>=N</code> = state N, none = state 1), <code>{ mon: ["07:00-09:00=2"], … }</code> or 7 lists of
+      <code>[startMinute, endMinute, state]</code>.</dd>
   </dl>
 
   <h3>Outputs</h3>
   <dl class="message-properties">
-    <dt>payload <span class="property-type">boolean | number | string</span></dt>
-    <dd>ON / OFF as <code>true / false</code>, <code>1 / 0</code> or <code>"on" / "off"</code> – sent on every change
-      (checked at every full minute) and, if set, after deploy.</dd>
+    <dt>payload <span class="property-type">boolean | number | string | any</span></dt>
+    <dd>Sent on every change (checked at every full minute) and, if set, after deploy – as chosen in <i>Payload</i>:
+      <code>true / false</code> or <code>"on" / "off"</code> (only with 2 states), the state <b>number</b>, its <b>value</b>, its <b>name</b> or all at once
+      <code>{ level, value, name, state }</code>. <code>msg.calendar</code> always has all of them.</dd>
     <dt>calendar <span class="property-type">object</span></dt>
-    <dd><code>state, reason</code> (<code>schedule</code>, <code>override</code>, <code>disabled</code>, <code>inactive</code>),
-      <code>scheduled, enabled, active, next { state, date, time, label, inMinutes }, periodChange, timezone, localTime, randomize</code>.</dd>
+    <dd><code>level, name, value</code> of the current state, <code>state</code> (true when above 0), <code>reason</code>
+      (<code>schedule</code>, <code>override</code>, <code>disabled</code>, <code>inactive</code>),
+      <code>next { level, name, value, state, date, time, label, inMinutes }</code>,
+      <code>scheduledLevel, enabled, active, periodChange, timezone, localTime, randomize</code>.</dd>
   </dl>
 
   <h3>Details</h3>
+  <p><b>Current time</b> (top of the dialog, read only) ticks live with the clock of the Node-RED server in the time zone the
+    node works with, its UTC offset and where it comes from (Settings or the server).</p>
   <p><b>Time zone</b>: empty = the time zone of the Node-RED server. Node-RED in Docker often runs in UTC – then pick
     e.g. <code>Europe/Warsaw</code> (summer/winter time is handled).</p>
-  <p><b>Randomize ± minutes</b>: every switching time moves by a random amount up to ± this – different every day, the same
-    after a restart, different in every node. Times close to each other move less, so their order never changes and a short ON or
-    OFF time never disappears. In the grid: hatched = random range, thin bar on the right = the real times this week.</p>
-  <p><b>Active period</b>: outside the periods the node is OFF. <i>every year</i> repeats a period yearly (also across the new year).</p>
-  <p>The state is also kept in a <b>global</b> or <b>flow</b> context variable.</p>
+  <p><b>Randomize ± minutes</b>: every change of state moves by a random amount up to ± this – different every day, the same
+    after a restart, different in every node. Changes close to each other move less, so their order never changes and a short
+    period never disappears. In the grid: hatched = random range, thin bar on the right = the real times this week.</p>
+  <p><b>Active period</b>: outside the periods the node is in state 0. <i>every year</i> repeats a period yearly (also across the new year).</p>
+  <p>The state is also kept in a <b>global</b> or <b>flow</b> context variable: the same object as <code>msg.calendar</code>
+    plus <code>value</code> (what the node sends), <code>stateValue</code> and <code>timestamp</code>.</p>
 
   <h3>Polski</h3>
-  <p>Tygodniowy zegar sterujący. Malujesz godziny włączenia na kalendarzu tygodnia – węzeł wysyła <code>true</code>/<code>false</code>
-    (<code>1</code>/<code>0</code>) przy każdej zmianie, wg godziny w wybranej strefie czasowej. Opcjonalnie losowe przesunięcie
-    każdej zmiany o ± minut (symulacja obecności) i aktywność tylko w okresach od … do (też co roku).</p>
-  <p>Malowanie jak w grafiku kręgielni: przeciągnij – włącz (w bok – kilka dni), klik – dokładne godziny, przeciągnij blok –
-    przesuń (Shift – kopiuj), krawędź – rozciągnij, Ctrl/⌘ + klik – wytnij, tryb OFF lub Alt – gumka, nazwa dnia – kopiuj/wklej,
-    Ctrl/⌘+Z – cofnij. <b>Export / Import</b> – przeniesienie tygodnia i ustawień do innego węzła.</p>
-  <p>Wejście: dowolna wiadomość – aktualny stan; <code>on</code>/<code>off</code>/<code>toggle</code> – ręcznie do najbliższej zmiany
-    w grafiku, <code>auto</code> – koniec ręcznego; <code>enable</code>/<code>disable</code>; <code>msg.schedule</code> – nowy grafik.</p>
+  <p>Tygodniowy zegar ze <b>stanami</b>. Stan 0 jest bazowy (cały niezamalowany czas), stany 1–15 malujesz na tygodniu – nie mogą
+    się nakładać. Każdy stan ma nazwę i wartość (np. ogrzewanie: 0 = 22 °C, 1 = 22.5 °C, 2 = 23.5 °C). Węzeł wysyła numer stanu,
+    jego wartość, nazwę albo – przy samych stanach 0 i 1 – <code>true</code>/<code>false</code>.</p>
+  <p>Malowanie jak w grafiku kręgielni: wybierz stan na pasku (klawisze 0–9) – edytujesz tylko jego bloki; przeciągnij – maluj
+    (w bok – kilka dni), klik – dokładne godziny i stan, przeciągnij blok – przesuń (Shift – kopiuj), krawędź – rozciągnij,
+    Ctrl/⌘ + klik – wytnij, stan 0 lub Alt – gumka. Malowanie na innym stanie pyta: <i>przyciąć do jego granic</i> czy
+    <i>nanieść na niego</i>. Nazwa dnia – kopiuj/wklej, Ctrl/⌘+Z – cofnij, Export/Import – do innego węzła.</p>
+  <p>Na górze okna <b>Current time</b> – bieżący czas (tylko do odczytu) z zegara serwera Node-RED w strefie, w której węzeł działa.</p>
+  <p>Wejście: dowolna wiadomość – aktualny stan; <code>msg.level</code> – ręcznie stan N do najbliższej zmiany w grafiku;
+    <code>on</code>/<code>off</code>/<code>toggle</code>, <code>auto</code>; <code>enable</code>/<code>disable</code>; <code>msg.schedule</code>.</p>
 
   <p><small>Marcin Chuć · MIT</small></p>
 </script>

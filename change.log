@@ -1,3 +1,21 @@
+0.2.0 (2026-11-28):
+- States 0–15 instead of only ON/OFF: state 0 is basal (all empty time), states 1–15 are painted and never overlap;
+  every state has a name and a value (number, text, true/false, JSON)
+- Payload: state number, value of the state, name of the state or all of them { level, value, name, state };
+  true/false and "on"/"off" when the node has only states 0 and 1; msg.calendar always has level, value and name
+- Painting over another state asks: cut at its edges or paint over it (answer can be remembered)
+- Toolbar state picker (keys 0–9), add a state with "+", States section in Settings, state in the edit dialog
+- Pastel colour for every state, current block highlighted, "Now 10:30 · state · 1 h 30 min left" under the grid
+- Status at the dot: current time · state · how long it still lasts
+- Labels and messages in English or Polish – system language (Polish only on a Polish system) / English / Polski;
+  fields, values and msg properties never change with the language
+- msg.level = N – manual state until the next scheduled change
+- Text / JSON import and msg.schedule understand "07:00-09:00=2" (state 2)
+- Examples: heating with states (MQTT, zigbee2mqtt) in English and Polish – one calendar per room instead of two,
+  one function for the whole house, a command to a thermostat only when its target changes (saves batteries),
+  at most 3 retries, boost ended by a timer – no tick, no change nodes
+- Older nodes keep working: [start, end] pairs are state 1, old true/false output unchanged
+
 0.1.0 (2026-11-27):
 - First version: weekly time switch, true/false (1/0, "on"/"off") by the time of day in a chosen time zone
 - Week editor modelled on the Parkowa bowling lane schedule: drag to paint (several days at once), click for exact
@@ -9,5 +27,7 @@
 - Active periods from … to …, also every year (across the new year)
 - Manual on / off / toggle until the next scheduled change, auto, enable / disable, msg.schedule
 - Server time zone shown in the editor (warning when Node-RED runs in UTC, e.g. in Docker)
+- Read-only live clock in the dialog: current time of the Node-RED server in the node's time zone, UTC offset,
+  source of the zone, warning when the server clock is off
 - State in a global/flow context variable, palette category "AFYA", English UI with English + Polish help
 - MIT license, Node-RED >= 3.0, Node.js >= 18, unit tests (`npm test`)

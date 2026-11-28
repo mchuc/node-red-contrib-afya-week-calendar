@@ -3,8 +3,9 @@
  * (C) 2026 Marcin Chuć · MIT
  *
  * A schedule is an array of 7 days (0 = Monday … 6 = Sunday). Every day is a sorted list of
- * non-overlapping [startMinute, endMinute] pairs, 0–1440 (1440 = 24:00 = end of the day).
- * Inside these ranges the node is ON, outside OFF.
+ * non-overlapping [startMinute, endMinute, state] pieces, minutes 0–1440 (1440 = 24:00).
+ * State 0 is the basal state – all time that is not painted. States 1–15 are painted; two
+ * pieces never overlap. The older form [startMinute, endMinute] means state 1 (ON).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -14,9 +15,20 @@
 
   const DAY = 1440;
   const WEEK = 7 * DAY;
+  const MAX_STATE = 15;
   const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  /** Pastel colour of every state in the editor (0 = basal, not painted) … */
+  const STATE_COLORS = [
+    '#E3E8EB', '#A8DDCB', '#F9C89B', '#AFC8F0', '#F4AFAF', '#CDB8EC', '#F2DE96', '#9FDCE6',
+    '#F5B8D6', '#C5DFA0', '#DCC3A8', '#B8C4D9', '#F7C6B0', '#A9DDB8', '#E2B9E8', '#CFD6DA',
+  ];
+  /** … and its deeper shade for edges, markers and text on white. */
+  const STATE_BORDERS = [
+    '#A9B4BB', '#4FA88C', '#E0954E', '#6890D2', '#D86F6F', '#9A7ECF', '#C7A73C', '#46ABBE',
+    '#D7799F', '#88B653', '#AC8A63', '#7D8EAD', '#DC8A66', '#58AC74', '#B378BE', '#93A1A9',
+  ];
 
   /** Day names accepted on import (English + Polish, with and without diacritics). */
   const DAY_ALIASES = {
@@ -38,10 +50,11 @@
   // ---------------------------------------------------------------- minutes / ranges
 
   const pad = (n) => String(n).padStart(2, '0');
+  const clampMin = (m) => Math.max(0, Math.min(DAY, Math.round(m)));
 
   /** 0–1440 → "HH:MM" (1440 → "24:00"). */
   function hhmm(min) {
-    const m = Math.max(0, Math.min(DAY, Math.round(min)));
+    const m = clampMin(min);
     return pad(Math.floor(m / 60)) + ':' + pad(m % 60);
   }
 
@@ -56,45 +69,107 @@
     return h * 60 + mi;
   }
 
-  /** [s, e] | "07:00-09:00" | { from, to } | { start, end } → [s, e] (e may be ≤ s = overnight). */
+  function toState(value) {
+    if (value === undefined || value === null || value === '') return 1;
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_STATE) throw new Error('state must be 0–' + MAX_STATE + ', got "' + value + '"');
+    return n;
+  }
+
+  /**
+   * [s, e] | [s, e, state] | "07:00-09:00" | "07:00-09:00=2" | { from, to, state } → [s, e, state].
+   * e ≤ s means overnight. Without a state it is state 1.
+   */
   function parseRange(range) {
     let a;
     let b;
-    if (Array.isArray(range)) [a, b] = range;
+    let st;
+    if (Array.isArray(range)) [a, b, st] = range;
     else if (range && typeof range === 'object') {
       a = range.from !== undefined ? range.from : range.start;
       b = range.to !== undefined ? range.to : range.end;
+      st = range.state !== undefined ? range.state : range.level;
     } else {
-      const m = /^\s*([\d.:h]+)\s*(?:-|–|—|to|do)\s*([\d.:h]+)\s*$/i.exec(String(range));
-      if (!m) throw new Error('cannot read the time range "' + String(range) + '" (use e.g. 07:00-09:30)');
-      a = m[1];
-      b = m[2];
+      const m = /^\s*([\d.:h]+)\s*(?:-|–|—|to|do)\s*([\d.:h]+)\s*(?:=\s*(\d+))?\s*$/i.exec(String(range));
+      if (!m) throw new Error('cannot read the time range "' + String(range) + '" (use e.g. 07:00-09:30 or 07:00-09:30=2)');
+      [, a, b, st] = m;
     }
     const s = toMinutes(a);
     const e = toMinutes(b);
     if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e < 0 || s > DAY || e > DAY) {
       throw new Error('invalid time range "' + JSON.stringify(range) + '"');
     }
-    return [s, e];
+    return [s, e, toState(st)];
   }
 
-  /** Sorts, clamps and merges overlapping / touching ranges of one day. */
-  function mergeDay(list) {
+  // ---------------------------------------------------------------- one day
+
+  /** Sorts and joins touching / overlapping pieces of the same state. */
+  function tidy(list) {
     const sorted = list
-      .map(([s, e]) => [Math.max(0, Math.min(DAY, Math.round(s))), Math.max(0, Math.min(DAY, Math.round(e)))])
-      .filter(([s, e]) => e > s)
+      .map(([s, e, st]) => [clampMin(s), clampMin(e), st === undefined ? 1 : st])
+      .filter(([s, e, st]) => e > s && st > 0)
       .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
     const out = [];
     for (const r of sorted) {
       const last = out[out.length - 1];
-      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-      else out.push([r[0], r[1]]);
+      if (last && last[2] === r[2] && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+      else out.push([r[0], r[1], r[2]]);
     }
     return out;
   }
 
+  /** Removes [s, e) from a day (that time becomes basal). */
+  function cutDay(list, s, e) {
+    const out = [];
+    for (const [a, b, st] of list) {
+      if (b <= s || a >= e) { out.push([a, b, st]); continue; }
+      if (a < s) out.push([a, s, st]);
+      if (b > e) out.push([e, b, st]);
+    }
+    return out;
+  }
+
+  /** Parts of [s, e) not covered by pieces of other (non-basal) states. */
+  function freeParts(list, s, e, state) {
+    let parts = [[s, e]];
+    for (const [a, b, st] of list) {
+      if (st === state) continue;
+      const next = [];
+      for (const [x, y] of parts) {
+        if (b <= x || a >= y) { next.push([x, y]); continue; }
+        if (x < a) next.push([x, a]);
+        if (y > b) next.push([b, y]);
+      }
+      parts = next;
+    }
+    return parts;
+  }
+
+  /**
+   * Paints [s, e) of one day with a state.
+   * mode 'over' – the new state replaces whatever is there (default),
+   * mode 'fit'  – other states stay, the new one only fills the free time (cut at their edges).
+   * State 0 erases.
+   */
+  function paintDay(list, s, e, state, mode) {
+    const a = clampMin(s);
+    const b = clampMin(e);
+    if (b <= a) return list.map((r) => r.slice());
+    if (state === 0) return cutDay(list, a, b);
+    if (mode === 'fit') return tidy(list.concat(freeParts(list, a, b, state).map(([x, y]) => [x, y, state])));
+    return tidy(cutDay(list, a, b).concat([[a, b, state]]));
+  }
+
+  /** Paint order → a clean day (later pieces win). */
+  function mergeDay(list) {
+    let out = [];
+    for (const r of list) out = paintDay(out, r[0], r[1], r[2] === undefined ? 1 : r[2], 'over');
+    return out;
+  }
+
   const emptyWeek = () => [[], [], [], [], [], [], []];
-  const clone = (days) => days.map((d) => d.map((r) => [r[0], r[1]]));
+  const clone = (days) => days.map((d) => d.map((r) => [r[0], r[1], r[2] === undefined ? 1 : r[2]]));
 
   /** Day name / alias → index 0–6, or -1. */
   function dayIndex(name) {
@@ -105,9 +180,9 @@
 
   /**
    * Anything schedule-like → a clean week. Accepts the stored form (array of 7 days), an object
-   * { mon: [...], tue: [...] } and ranges as pairs, "HH:MM-HH:MM" strings or { from, to }.
+   * { mon: [...], weekdays: [...] }, ranges as [s, e(, state)], "HH:MM-HH:MM(=state)" or { from, to, state }.
    * A range ending before it starts (22:00-06:00) continues on the next day (Sunday → Monday).
-   * Throws an Error with a readable message on rubbish.
+   * Later ranges win where they overlap. Throws an Error with a readable message on rubbish.
    */
   function normalize(input) {
     const raw = emptyWeek();
@@ -135,12 +210,12 @@
     lists.forEach((list, i) => {
       if (!Array.isArray(list)) throw new Error(DAY_NAMES[i] + ': a list of ranges expected');
       for (const r of list) {
-        const [s, e] = parseRange(r);
-        if (e > s) raw[i].push([s, e]);
+        const [s, e, st] = parseRange(r);
+        if (e > s) raw[i].push([s, e, st]);
         else if (e < s) {
           // overnight: until midnight, then the rest on the next day
-          raw[i].push([s, DAY]);
-          raw[(i + 1) % 7].push([0, e]);
+          raw[i].push([s, DAY, st]);
+          raw[(i + 1) % 7].push([0, e, st]);
         }
       }
     });
@@ -149,9 +224,9 @@
 
   /**
    * Plain text, one line per day or group of days:
-   *   mon-fri 06:30-08:00, 16:00-22:30
-   *   sat, sun: 08:00-23:00
-   *   weekend 22:00-02:00      (overnight → continues on the next day)
+   *   mon-fri 05:30-07:30=2, 07:30-12:00=1, 12:00-19:00=2
+   *   sat, sun: 08:00-23:00          (no "=N" → state 1)
+   *   weekend 22:00-02:00            (overnight → continues on the next day)
    * Day names in English or Polish (pn, wt, śr …), groups: daily, weekdays, weekend.
    */
   function parseText(text) {
@@ -165,6 +240,7 @@
       const days = parseDaySpec(spec, n + 1);
       const ranges = rest
         .replace(/\s*(?:-|–|—)\s*/g, '-')
+        .replace(/\s*=\s*/g, '=')
         .split(/[,;\s]+/)
         .filter(Boolean);
       for (const d of days) lists[d] = lists[d].concat(ranges);
@@ -197,39 +273,75 @@
 
   // ---------------------------------------------------------------- editing helpers (immutable)
 
-  function addRange(days, day, s, e) {
+  function paint(days, day, s, e, state, mode) {
     const out = clone(days);
-    out[day] = mergeDay(out[day].concat([[s, e]]));
+    out[day] = paintDay(out[day], s, e, state, mode);
     return out;
   }
 
-  function removeRange(days, day, s, e) {
-    const out = clone(days);
-    const next = [];
-    for (const [a, b] of out[day]) {
-      if (b <= s || a >= e) { next.push([a, b]); continue; }
-      if (a < s) next.push([a, s]);
-      if (b > e) next.push([e, b]);
+  /** Old name, still used: paint state 1 (ON). */
+  const addRange = (days, day, s, e, state) => paint(days, day, s, e, state === undefined ? 1 : state, 'over');
+  const removeRange = (days, day, s, e) => paint(days, day, s, e, 0, 'over');
+
+  /** Pieces of other painted states inside [s, e) of a day: [[s, e, state]]. */
+  function conflicts(days, day, s, e, state) {
+    const out = [];
+    for (const [a, b, st] of days[day]) {
+      if (st === state || b <= s || a >= e) continue;
+      out.push([Math.max(a, s), Math.min(b, e), st]);
     }
-    out[day] = next;
     return out;
   }
 
+  /** State at a minute of a day. */
+  function stateAt(days, day, minute) {
+    const hit = days[day].find(([s, e]) => minute >= s && minute < e);
+    return hit ? hit[2] : 0;
+  }
+
+  /** Swaps state 1 and empty time (other states are dropped) – for simple ON/OFF weeks. */
   function invert(days) {
     return days.map((list) => {
       const out = [];
       let t = 0;
       for (const [s, e] of list) {
-        if (s > t) out.push([t, s]);
+        if (s > t) out.push([t, s, 1]);
         t = e;
       }
-      if (t < DAY) out.push([t, DAY]);
+      if (t < DAY) out.push([t, DAY, 1]);
       return out;
     });
   }
 
+  /** Painted (non-basal) minutes of a day / week. */
   const dayMinutes = (list) => list.reduce((sum, [s, e]) => sum + e - s, 0);
   const totalMinutes = (days) => days.reduce((sum, d) => sum + dayMinutes(d), 0);
+
+  /** Minutes of every state in the week: { 0: …, 1: …, … }. */
+  function stateMinutes(days) {
+    const out = { 0: WEEK };
+    for (const list of days) {
+      for (const [s, e, st] of list) {
+        out[st] = (out[st] || 0) + e - s;
+        out[0] -= e - s;
+      }
+    }
+    return out;
+  }
+
+  /** Highest state used in the week. */
+  const maxState = (days) => days.reduce((m, d) => d.reduce((x, r) => Math.max(x, r[2]), m), 0);
+
+  /** How long, short: 45 → "45 min", 90 → "1 h 30 min", 3000 → "2 d 2 h". */
+  function remaining(min) {
+    const m = Math.max(0, Math.round(min));
+    if (m >= DAY) {
+      const d = Math.floor(m / DAY);
+      const h = Math.floor((m % DAY) / 60);
+      return d + ' d' + (h ? ' ' + h + ' h' : '');
+    }
+    return duration(m);
+  }
 
   /** 90 → "1 h 30 min", 1440 → "24 h". */
   function duration(min) {
@@ -242,32 +354,36 @@
   // ---------------------------------------------------------------- weekly edges + randomization
 
   /**
-   * Switching points of the week, Monday 00:00 = 0. Ranges touching across midnight are one
-   * ON period (Sun 22:00 → Mon 06:00 switches twice, not four times).
-   * Every edge gets `max` – how far it may move with randomization: at most `randomize` minutes
-   * and always less than half of the gap to its neighbours, so the order of switching never
-   * changes and no ON/OFF period disappears.
+   * Switching points of the week, Monday 00:00 = 0: { constant, list: [{ at, from, to, max }] }.
+   * The same state across midnight is one period. `constant` is the state when nothing ever
+   * changes (null otherwise). Every edge gets `max` – how far it may move with randomization:
+   * at most `randomize` minutes and always less than half of the gap to its neighbours, so the
+   * order of switching never changes and no period disappears.
    */
   function edges(days, randomize) {
     const flat = [];
-    days.forEach((list, d) => list.forEach(([s, e]) => flat.push([d * DAY + s, d * DAY + e])));
-    const merged = [];
-    for (const r of flat.sort((x, y) => x[0] - y[0])) {
-      const last = merged[merged.length - 1];
-      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-      else merged.push([r[0], r[1]]);
+    days.forEach((list, d) => list.forEach(([s, e, st]) => flat.push([d * DAY + s, d * DAY + e, st])));
+    flat.sort((x, y) => x[0] - y[0]);
+    const segs = [];
+    let t = 0;
+    const push = (a, b, st) => {
+      const last = segs[segs.length - 1];
+      if (last && last[2] === st && last[1] >= a) last[1] = Math.max(last[1], b);
+      else segs.push([a, b, st]);
+    };
+    for (const [a, b, st] of flat) {
+      if (a > t) push(t, a, 0);
+      push(a, b, st);
+      t = b;
     }
-    if (merged.length === 1 && merged[0][0] === 0 && merged[0][1] === WEEK) return { always: true, list: [] };
-    if (merged.length > 1 && merged[0][0] === 0 && merged[merged.length - 1][1] === WEEK) {
+    if (t < WEEK) push(t, WEEK, 0);
+    if (segs.length > 1 && segs[0][2] === segs[segs.length - 1][2]) {
       // Sunday evening continues into Monday morning
-      merged[merged.length - 1][1] = WEEK + merged[0][1];
-      merged.shift();
+      segs[segs.length - 1][1] = WEEK + segs[0][1];
+      segs.shift();
     }
-    const list = [];
-    for (const [s, e] of merged) {
-      list.push({ at: s % WEEK, on: true });
-      list.push({ at: e % WEEK, on: false });
-    }
+    if (segs.length === 1) return { constant: segs[0][2], list: [] };
+    const list = segs.map((seg, i) => ({ at: seg[0] % WEEK, from: segs[(i - 1 + segs.length) % segs.length][2], to: seg[2] }));
     list.sort((x, y) => x.at - y.at);
     const R = Math.max(0, Math.floor(Number(randomize) || 0));
     const n = list.length;
@@ -277,7 +393,7 @@
       const gapNext = (list[(i + 1) % n].at - edge.at + WEEK) % WEEK || WEEK;
       edge.max = Math.max(0, Math.min(R, Math.floor((gapPrev - 1) / 2), Math.floor((gapNext - 1) / 2)));
     });
-    return { always: false, list };
+    return { constant: null, list };
   }
 
   /** Deterministic number 0 ≤ x < 1 for a text key (FNV-1a + mulberry32). */
@@ -367,20 +483,20 @@
     const monday = addDays(wc.dateKey, -wc.weekday);
     const plan = edges(days, o.randomize);
     const occ = [];
-    if (!plan.always) {
+    if (plan.constant === null) {
       for (let k = -1; k <= 1; k++) {
         const weekStart = addDays(monday, 7 * k);
         for (const e of plan.list) {
           const dateKey = addDays(weekStart, Math.floor(e.at / DAY));
           const shift = e.max
-            ? Math.round((2 * random((o.seed || '') + '|' + dateKey + '|' + (e.at % DAY) + '|' + (e.on ? 1 : 0)) - 1) * e.max)
+            ? Math.round((2 * random((o.seed || '') + '|' + dateKey + '|' + (e.at % DAY) + '|' + e.from + '>' + e.to) - 1) * e.max)
             : 0;
-          occ.push({ t: k * WEEK + e.at + shift, on: e.on, shift });
+          occ.push({ t: k * WEEK + e.at + shift, from: e.from, to: e.to, shift });
         }
       }
       occ.sort((a, b) => a.t - b.t);
     }
-    return { wc, w, monday, always: plan.always, occ };
+    return { wc, w, monday, constant: plan.constant, occ };
   }
 
   /** Point of the week-axis (relative to this Monday) → { dateKey, weekday, minute, label }. */
@@ -394,49 +510,49 @@
   }
 
   /**
-   * Scheduled state now: { on, next: { on, inMinutes, label, dateKey, minute } | null, wc }.
+   * Scheduled state now: { level, on, next: { level, on, inMinutes, label, dateKey, minute } | null, wc }.
    * opts: { tz, randomize (minutes, ±), seed }.
    */
   function evaluate(days, opts, now) {
-    const { wc, w, monday, always, occ } = occurrences(days, opts, now);
-    if (always) return { on: true, next: null, wc };
-    if (!occ.length) return { on: false, next: null, wc };
+    const { wc, w, monday, constant, occ } = occurrences(days, opts, now);
+    if (constant !== null) return { level: constant, on: constant > 0, next: null, wc };
     let last = null;
     let next = null;
     for (const o of occ) {
       if (o.t <= w) last = o;
       else { next = o; break; }
     }
-    const on = last ? last.on : !occ[0].on;
+    const level = last ? last.to : occ[0].from;
     return {
-      on,
+      level,
+      on: level > 0,
       wc,
-      next: next ? Object.assign({ on: next.on, inMinutes: next.t - w }, pointInfo(monday, next.t, wc.dateKey)) : null,
+      next: next
+        ? Object.assign({ level: next.to, on: next.to > 0, inMinutes: next.t - w }, pointInfo(monday, next.t, wc.dateKey))
+        : null,
     };
   }
 
   /**
-   * Real ON times of one day of the current week (0 = Monday), with this week's random offsets –
-   * for the preview in the editor. → [[startMin, endMin], …] (0–1440).
+   * Real painted times of one day of the current week (0 = Monday), with this week's random
+   * offsets – for the preview in the editor. → [[startMin, endMin, state], …] (0–1440).
    */
   function dayPreview(days, opts, now, weekday) {
-    const { always, occ } = occurrences(days, opts, now);
-    if (always) return [[0, DAY]];
-    if (!occ.length) return [];
+    const { constant, occ } = occurrences(days, opts, now);
+    if (constant !== null) return constant ? [[0, DAY, constant]] : [];
     const from = weekday * DAY;
     const to = from + DAY;
-    let on = !occ[0].on;
+    let level = occ[0].from;
     let since = -Infinity;
     const out = [];
     for (const o of occ) {
       if (o.t >= to) break;
-      if (o.on === on) continue;
-      if (on && o.t > from) out.push([Math.max(since, from) - from, o.t - from]);
-      on = o.on;
+      if (level && o.t > from) out.push([Math.max(since, from) - from, o.t - from, level]);
+      level = o.to;
       since = o.t;
     }
-    if (on) out.push([Math.max(since, from) - from, DAY]);
-    return mergeDay(out);
+    if (level) out.push([Math.max(since, from) - from, DAY, level]);
+    return tidy(out);
   }
 
   // ---------------------------------------------------------------- active periods
@@ -486,28 +602,65 @@
       });
   }
 
+  // ---------------------------------------------------------------- states
+
+  /** Default name of a state: OFF / ON for 0 / 1, "state N" above. */
+  const defaultStateName = (i) => (i === 0 ? 'OFF' : i === 1 ? 'ON' : 'state ' + i);
+
+  /**
+   * States as configured: [{ name, value, vt }] – index = state number, 0 = basal.
+   * Missing → OFF / ON. Always at least 2, at most 16.
+   */
+  function normalizeStates(list) {
+    const src = Array.isArray(list) && list.length ? list : [{}, {}];
+    const out = src.slice(0, MAX_STATE + 1).map((s, i) => ({
+      name: String((s && s.name) || '').trim() || defaultStateName(i),
+      value: s && s.value !== undefined && s.value !== null ? String(s.value) : '',
+      vt: (s && s.vt) || 'num',
+    }));
+    if (out.length < 2) out.push({ name: defaultStateName(1), value: '', vt: 'num' });
+    return out;
+  }
+
+  /** Configured value of a state → JS value; empty number value = the state number. */
+  function stateValue(state, index) {
+    const v = state ? state.value : '';
+    switch (state ? state.vt : 'num') {
+      case 'str': return v;
+      case 'bool': return v === 'true';
+      case 'json': return v === '' ? null : JSON.parse(v);
+      default: {
+        if (v === '' || v === undefined) return index;
+        const n = Number(v);
+        if (!Number.isFinite(n)) throw new Error('state ' + index + ': "' + v + '" is not a number');
+        return n;
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- export / import
 
-  /** Week → { mon: ["07:00-09:00"], … } */
+  const rangeText = ([s, e, st]) => hhmm(s) + '-' + hhmm(e) + (st === 1 ? '' : '=' + st);
+
+  /** Week → { mon: ["07:00-09:00", "09:00-12:00=2"], … } (no "=N" = state 1). */
   function toObject(days) {
     const out = {};
-    days.forEach((list, i) => { out[DAY_KEYS[i]] = list.map(([s, e]) => hhmm(s) + '-' + hhmm(e)); });
+    days.forEach((list, i) => { out[DAY_KEYS[i]] = list.map(rangeText); });
     return out;
   }
 
   /** Readable JSON for copying between nodes: schedule + (optional) settings. */
   function exportJSON(days, settings) {
-    const lines = DAY_KEYS.map((k, i) => '    "' + k + '": ' + JSON.stringify(toObject(days)[k]).replace(/","/g, '", "'));
-    let out = '{\n  "type": "afya-week-calendar",\n  "version": 1,\n  "schedule": {\n' + lines.join(',\n') + '\n  }';
+    const obj = toObject(days);
+    const lines = DAY_KEYS.map((k) => '    "' + k + '": ' + JSON.stringify(obj[k]).replace(/","/g, '", "'));
+    let out = '{\n  "type": "afya-week-calendar",\n  "version": 2,\n  "schedule": {\n' + lines.join(',\n') + '\n  }';
     if (settings) out += ',\n  "settings": ' + JSON.stringify(settings);
     return out + '\n}';
   }
 
-  /** Week → text, one line per day ("Mon 07:00-09:00, 16:00-22:00"). */
+  /** Week → text, one line per day ("Mon 07:00-09:00, 16:00-22:00=2"). */
   function exportText(days) {
-    return days
-      .map((list, i) => DAY_SHORT[i] + ' ' + (list.length ? list.map(([s, e]) => hhmm(s) + '-' + hhmm(e)).join(', ') : 'off'))
-      .join('\n');
+    return days.map((list, i) => DAY_SHORT[i] + ' ' + (list.length ? list.map(rangeText).join(', ') : 'off')).join('\n');
   }
 
   /**
@@ -533,12 +686,14 @@
   }
 
   return {
-    DAY, WEEK, DAY_KEYS, DAY_SHORT, DAY_NAMES,
-    hhmm, toMinutes, parseRange, mergeDay, normalize, parseText, dayIndex, emptyWeek, clone,
-    addRange, removeRange, invert, dayMinutes, totalMinutes, duration,
+    DAY, WEEK, MAX_STATE, DAY_KEYS, DAY_SHORT, DAY_NAMES, STATE_COLORS, STATE_BORDERS,
+    hhmm, toMinutes, parseRange, tidy, mergeDay, normalize, parseText, dayIndex, emptyWeek, clone,
+    paint, addRange, removeRange, conflicts, stateAt, invert,
+    dayMinutes, totalMinutes, stateMinutes, maxState, duration, remaining,
     edges, random, validTimeZone, systemTimeZone, wallClock, addDays,
     occurrences, evaluate, dayPreview,
     inPeriod, inPeriods, nextPeriodChange, normalizePeriods,
+    defaultStateName, normalizeStates, stateValue,
     toObject, exportJSON, exportText, importText,
   };
 });

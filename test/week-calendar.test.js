@@ -15,7 +15,7 @@ function setup(config) {
   const RED = createRED();
   calendar(RED);
   const node = RED.create('afya-week-calendar', {
-    schedule: SCHEDULE, timezone: 'Europe/Warsaw', randomize: 0, outputType: 'bool', sendOnStart: false, ...config,
+    schedule: SCHEDULE, timezone: 'Europe/Warsaw', randomize: 0, outputType: 'bool', sendOnStart: false, lang: 'en', ...config,
   });
   return { RED, node };
 }
@@ -26,15 +26,17 @@ test('settings validation', () => {
   assert.match(calendar.settings({ schedule: SCHEDULE, periodMode: 'periods', periods: [{ from: 'x' }] }).error, /2026-12-01/);
   const ok = calendar.settings({ schedule: SCHEDULE, randomize: '9999', outputType: 'num' });
   assert.equal(ok.randomize, 720);
-  assert.deepEqual(ok.values, [1, 0]);
-  assert.deepEqual(calendar.scheduleFrom('fri 08:00-16:00')[4], [[480, 960]]);
-  assert.deepEqual(calendar.scheduleFrom({ schedule: { fri: ['8-16'] } })[4], [[480, 960]]);
+  assert.equal(ok.output, 'num');
+  assert.deepEqual(ok.values, [0, 1]);
+  assert.deepEqual(calendar.scheduleFrom('fri 08:00-16:00')[4], [[480, 960, 1]]);
+  assert.deepEqual(calendar.scheduleFrom({ schedule: { fri: ['8-16=3'] } })[4], [[480, 960, 3]]);
+  assert.match(calendar.settings({ schedule: SCHEDULE, states: [{}, { value: 'abc', vt: 'num' }] }).error, /value of state 1/);
 });
 
 test('answers with the current state, status and context variable', async () => {
   at('2026-11-27T11:00:00Z');
   const { RED, node } = setup({ variableName: 'heating', scope: 'flow', topic: 'boiler' });
-  assert.deepEqual(node.lastStatus(), { fill: 'green', shape: 'dot', text: 'ON · until 16:00' });
+  assert.deepEqual(node.lastStatus(), { fill: 'green', shape: 'dot', text: '12:00 · ON · 4 h left' });
   await node.receive({ payload: 1764241200000, keep: 'me' });
   const msg = node.sent[0];
   assert.equal(msg.payload, true);
@@ -59,7 +61,7 @@ test('sends a message only when the state changes (every minute tick)', async ()
   assert.equal(node.sent.length, 1);
   assert.equal(node.sent[0].payload, 0);
   assert.equal(node.sent[0].calendar.next.label, 'Sat 10:00');
-  assert.equal(node.lastStatus().text, 'OFF · ON at Sat 10:00');
+  assert.equal(node.lastStatus().text, '16:00 · OFF · 18 h left');
   at('2026-11-27T15:01:00Z');
   node._tick();
   assert.equal(node.sent.length, 1);
@@ -116,7 +118,7 @@ test('active period: outside → OFF with the date it starts', async () => {
   await node.receive({});
   assert.equal(node.sent.at(-1).payload, false);
   assert.equal(node.sent.at(-1).calendar.reason, 'inactive');
-  assert.equal(node.lastStatus().text, 'inactive · from 2026-12-01');
+  assert.equal(node.lastStatus().text, '12:00 · inactive · from 2026-12-01');
   at('2026-12-04T11:00:00Z'); // Friday in the season
   await node.receive({});
   assert.equal(node.sent.at(-1).payload, true);
@@ -150,4 +152,85 @@ test('randomized node stays consistent and close stops the timer', async () => {
   assert.equal(node.sent[0].payload, node.sent[1].payload);
   assert.equal(node.sent[0].calendar.randomize, 30);
   await node.close();
+});
+
+// heating: 0 = 22 °C (basal), 1 = 22.5 °C, 2 = 23.5 °C – one calendar instead of two
+const HEAT = 'daily 05:30-07:30=2, 07:30-12:00=1, 12:00-19:00=2';
+const HEAT_STATES = [
+  { name: '22 °C', value: '22', vt: 'num' },
+  { name: '22.5 °C', value: '22.5', vt: 'num' },
+  { name: '23.5 °C', value: '23.5', vt: 'num' },
+];
+
+test('states: value output, names in status and msg.calendar', async () => {
+  at('2026-11-27T07:00:00Z'); // 08:00 → state 1
+  const { RED, node } = setup({ schedule: calendar.scheduleFrom(HEAT), states: HEAT_STATES, outputType: 'value', variableName: 'heat', scope: 'flow' });
+  assert.deepEqual(node.lastStatus(), { fill: 'green', shape: 'dot', text: '08:00 · 22.5 °C · 4 h left' });
+  await node.receive({});
+  let m = node.sent.at(-1);
+  assert.equal(m.payload, 22.5);
+  assert.equal(m.calendar.level, 1);
+  assert.equal(m.calendar.name, '22.5 °C');
+  assert.equal(m.calendar.value, 22.5);
+  assert.equal(m.calendar.state, true);
+  assert.deepEqual([m.calendar.next.level, m.calendar.next.value, m.calendar.next.time], [2, 23.5, '12:00']);
+  assert.equal(RED.context.flow.get('heat').value, 22.5);
+  at('2026-11-27T11:00:00Z'); // 12:00 → state 2
+  node._tick();
+  m = node.sent.at(-1);
+  assert.equal(m.payload, 23.5);
+  assert.equal(node.lastStatus().text, '12:00 · 23.5 °C · 7 h left');
+  at('2026-11-27T19:00:00Z'); // 20:00 → basal
+  node._tick();
+  m = node.sent.at(-1);
+  assert.equal(m.payload, 22);
+  assert.equal(m.calendar.level, 0);
+  assert.equal(m.calendar.state, false);
+  assert.deepEqual(node.lastStatus(), { fill: 'grey', shape: 'ring', text: '20:00 · 22 °C · 9 h 30 min left' });
+  await node.close();
+});
+
+test('states: number / name output, msg.level override until the next change', async () => {
+  at('2026-11-27T07:00:00Z'); // 08:00 → state 1
+  const { node } = setup({ schedule: calendar.scheduleFrom(HEAT), states: HEAT_STATES, outputType: 'num' });
+  await node.receive({ level: 2 });
+  assert.equal(node.sent.at(-1).payload, 2);
+  assert.equal(node.sent.at(-1).calendar.reason, 'override');
+  assert.equal(node.lastStatus().text, '08:00 · 23.5 °C (manual) · 4 h left');
+  at('2026-11-27T11:00:00Z'); // the schedule changes at 12:00 → manual ends
+  await node.receive({});
+  assert.equal(node.sent.at(-1).calendar.reason, 'schedule');
+  const bad = await node.receive({ level: 99 });
+  assert.match(bad.error.message, /msg.level must be 0–15/);
+  await node.close();
+  const { node: n2 } = setup({ schedule: calendar.scheduleFrom(HEAT), states: HEAT_STATES, outputType: 'name' });
+  await n2.receive({});
+  assert.equal(n2.sent.at(-1).payload, '23.5 °C');
+  await n2.close();
+  const { node: n3 } = setup({ schedule: calendar.scheduleFrom(HEAT), states: HEAT_STATES, outputType: 'object' });
+  await n3.receive({});
+  assert.deepEqual(n3.sent.at(-1).payload, { level: 2, value: 23.5, name: '23.5 °C', state: true });
+  await n3.close();
+});
+
+test('labels in Polish (lang: pl) and system language', async () => {
+  at('2026-11-27T11:00:00Z');
+  const { node } = setup({ lang: 'pl' });
+  assert.deepEqual(node.lastStatus(), { fill: 'green', shape: 'dot', text: '12:00 · ON · zostało 4 h' });
+  at('2026-11-27T15:00:00Z');
+  node._tick();
+  assert.equal(node.sent.at(-1).calendar.next.label, 'Sat 10:00'); // fields never change with the language
+  assert.equal(node.sent.at(-1).calendar.name, 'OFF');
+  assert.equal(node.lastStatus().text, '16:00 · OFF · zostało 18 h');
+  await node.close();
+  const i18n = require('../resources/week-i18n.js');
+  assert.equal(i18n.resolve('auto', 'pl_PL.UTF-8'), 'pl');
+  assert.equal(i18n.resolve('auto', 'pl-PL'), 'pl');
+  assert.equal(i18n.resolve('auto', 'de_DE.UTF-8'), 'en');
+  assert.equal(i18n.resolve('auto', ''), 'en');
+  assert.equal(i18n.resolve('en', 'pl_PL'), 'en');
+  assert.equal(i18n.remaining('pl', 3000), '2 dni 2 h');
+  assert.equal(i18n.remaining('pl', 1500), '1 dzień 1 h');
+  assert.equal(i18n.remaining('en', 3000), '2 d 2 h');
+  assert.equal(i18n.remaining('en', 45), '45 min');
 });
