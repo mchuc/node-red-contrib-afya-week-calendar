@@ -1,0 +1,766 @@
+<!--
+  AFYA week calendar – weekly time switch: true/false (1/0) by the time of day, painted on a week calendar.
+  (C) 2026 Marcin Chuć · MIT
+-->
+<script src="resources/node-red-contrib-afya-week-calendar/week-core.js"></script>
+<script src="resources/node-red-contrib-afya-week-calendar/week-editor.js"></script>
+
+<style>
+  /* AFYA – common editor style (identical in all AFYA nodes) */
+  .afya-form .form-row > label { width: 130px; }
+  .afya-form .afya-section {
+    display: flex; align-items: center; gap: 7px;
+    margin: 18px 0 10px; padding-bottom: 5px;
+    border-bottom: 1px solid var(--red-ui-secondary-border-color, #ddd);
+    color: var(--red-ui-primary-text-color, #555);
+    font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .afya-form .afya-section > i { color: #3E9C86; width: 14px; text-align: center; }
+  .afya-form .afya-hint { margin: -4px 0 12px 134px; font-size: 12px; line-height: 1.45; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-form .afya-hint code { font-size: 11px; }
+  .afya-form .afya-check { display: flex; align-items: center; gap: 8px; margin: 0 0 12px 134px; }
+  .afya-form .afya-check input { width: auto; margin: 0; }
+  .afya-form .afya-check label { width: auto; margin: 0; cursor: pointer; }
+  .afya-form .afya-unit { margin-left: 8px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-form .afya-summary {
+    display: flex; gap: 10px; align-items: flex-start;
+    margin-top: 18px; padding: 10px 12px; border-radius: 6px;
+    border-left: 4px solid #6CC1AD;
+    background: var(--red-ui-tertiary-background, #f7f7f7);
+    color: var(--red-ui-primary-text-color, #555); font-size: 12px; line-height: 1.55;
+  }
+  .afya-form .afya-summary > i { margin-top: 3px; color: #3E9C86; }
+  .afya-form .afya-summary code { font-size: 11px; }
+
+  /* week calendar – form */
+  .afya-wc .afya-wc-tabrow { margin-bottom: 0; }
+  .afya-wc #afya-wc-tabs-content { position: relative; }
+  .afya-wc #afya-wc-tab-settings { overflow-y: auto; height: 100%; padding-right: 4px; box-sizing: border-box; }
+  .afya-wc #afya-wc-tab-week { height: 100%; padding-top: 8px; box-sizing: border-box; }
+  .afya-wc .afya-summary { margin-top: 10px; }
+  .afya-wc .afya-summary b.awc-on { color: #2f7d6b; }
+  .afya-wc .awc-warn { color: var(--red-ui-text-color-error, #AD1625); }
+  .afya-wc #node-input-timezone.input-error { border-color: var(--red-ui-form-input-border-error-color, #AD1625); }
+  .afya-wc .afya-wc-period { display: flex; align-items: center; gap: 8px; }
+  .afya-wc .afya-wc-period input[type="date"] { width: 150px; margin: 0; }
+  .afya-wc .afya-wc-period label { width: auto; margin: 0 0 0 6px; cursor: pointer; white-space: nowrap; }
+  .afya-wc .afya-wc-period label input { width: auto; margin: 0 4px 0 0; vertical-align: -2px; }
+
+  /* week calendar – the week grid */
+  .awc {
+    --awc-on: #3E9C86; --awc-on-bg: rgba(62, 156, 134, .24); --awc-on-bg-hover: rgba(62, 156, 134, .36);
+    --awc-off: #C0504D; --awc-line: var(--red-ui-secondary-border-color, #ddd);
+    --awc-line-soft: var(--red-ui-tertiary-border-color, #eee);
+    --awc-surface: var(--red-ui-primary-background, #fff);
+    position: relative; display: flex; flex-direction: column; height: 460px; outline: none;
+    color: var(--red-ui-primary-text-color, #555); font-size: 12px; user-select: none; -webkit-user-select: none;
+  }
+  .awc button { font-family: inherit; }
+  .awc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
+  .awc-bar .red-ui-button-small { height: 26px; line-height: 24px; min-width: 26px; padding: 0 7px; font-size: 12px; }
+  .awc-modes { display: inline-flex; }
+  .awc-modes .awc-mode:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .awc-modes .awc-mode:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+  .awc-mode.selected[data-mode="on"] { background: var(--awc-on); border-color: var(--awc-on); color: #fff; }
+  .awc-mode.selected[data-mode="off"] { background: var(--awc-off); border-color: var(--awc-off); color: #fff; }
+  .awc-bar .red-ui-button.selected:not(.awc-mode) { background: var(--red-ui-secondary-background-selected, #e0e0e0); }
+  .awc [hidden] { display: none !important; }
+  .awc .awc-bar select.awc-snap { height: 26px; width: auto !important; padding: 0 4px; margin: 0; font-size: 12px; }
+  .awc-gap { width: 4px; }
+  .awc-flex { flex: 1 1 auto; }
+  .awc-help {
+    margin: 0 0 6px; padding: 8px 10px; border-radius: 6px; line-height: 1.6;
+    background: var(--red-ui-tertiary-background, #f7f7f7); border-left: 4px solid #6CC1AD;
+  }
+  .awc-help kbd {
+    font: 11px monospace; padding: 0 4px; border-radius: 3px;
+    border: 1px solid var(--awc-line); background: var(--awc-surface);
+  }
+  .awc-help-legend { margin-top: 4px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-lg { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; border-radius: 2px; margin-left: 4px; }
+  .awc-lg-fuzz { background: repeating-linear-gradient(-45deg, rgba(232, 150, 30, .55) 0 3px, transparent 3px 6px); }
+  .awc-lg-real { width: 4px; background: #24584c; }
+  .awc-lg-now { height: 2px; vertical-align: 3px; background: #d9534f; }
+
+  .awc-scroll {
+    position: relative; flex: 1 1 auto; min-height: 120px; overflow: auto;
+    border: 1px solid var(--awc-line); border-radius: 6px; background: var(--awc-line);
+  }
+  .awc-head {
+    position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 42px repeat(7, minmax(0, 1fr));
+    gap: 1px; background: var(--awc-line); border-bottom: 1px solid var(--awc-line);
+  }
+  .awc-corner { background: var(--awc-surface); }
+  .awc-dh {
+    display: flex; flex-direction: column; align-items: center; padding: 3px 0 2px; position: relative;
+    background: var(--awc-surface); cursor: pointer; line-height: 1.25;
+  }
+  .awc-dh:hover { background: var(--red-ui-secondary-background-hover, #f3f3f3); }
+  .awc-dh b { font-size: 12px; }
+  .awc-dh .awc-dh-h { font-size: 10px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-dh .fa-caret-down { position: absolute; right: 4px; top: 5px; font-size: 10px; opacity: 0; }
+  .awc-dh:hover .fa-caret-down { opacity: .6; }
+  .awc-dh.awc-today b { color: #d9534f; }
+  .awc-body { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 1px; }
+  .awc-rail { position: relative; background: var(--awc-surface); }
+  .awc-hour {
+    position: absolute; right: 5px; transform: translateY(-50%); font-size: 10px;
+    color: var(--red-ui-secondary-text-color, #999); background: var(--awc-surface); padding: 0 1px;
+  }
+  .awc-cols {
+    position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; touch-action: none;
+    cursor: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%3E%3Cpath%20d='M8%203.5v9M3.5%208h9'%20fill='none'%20stroke='%23ffffff'%20stroke-width='3'%20stroke-linecap='round'/%3E%3Cpath%20d='M8%203.5v9M3.5%208h9'%20fill='none'%20stroke='%23222222'%20stroke-width='1.4'%20stroke-linecap='round'/%3E%3C/svg%3E") 8 8, crosshair;
+  }
+  .awc-mode-off .awc-cols, .awc-alt .awc-cols { cursor: cell; }
+  .awc-col {
+    position: relative; background-color: var(--awc-surface);
+    background-image:
+      linear-gradient(to bottom, var(--awc-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--awc-line-soft) 1px, transparent 1px);
+    background-size: 100% var(--awc-pxh, 32px), 100% calc(var(--awc-pxh, 32px) / 2);
+  }
+  .awc-col.awc-today { background-color: var(--red-ui-secondary-background, #fbfbfb); }
+  .awc-empty {
+    position: absolute; left: 42px; right: 0; top: 0; height: 100%; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 220px;
+    gap: 6px; text-align: center; color: var(--red-ui-secondary-text-color, #999); opacity: .8;
+  }
+  .awc-empty i { font-size: 22px; color: var(--awc-on); }
+
+  .awc-seg {
+    position: absolute; left: 2px; right: 6px; box-sizing: border-box; z-index: 3;
+    border-radius: 5px; border-left: 3px solid var(--awc-on); background: var(--awc-on-bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .12); overflow: hidden; cursor: grab; touch-action: none;
+    padding: 1px 3px 0; font-size: 10px; line-height: 12px; color: var(--red-ui-primary-text-color, #333);
+  }
+  .awc-seg:hover { background: var(--awc-on-bg-hover); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+  .awc-seg:active { cursor: grabbing; }
+  .awc-seg.awc-cont-top { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .awc-seg.awc-cont-bot { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .awc-seg-moving { opacity: .3; }
+  .awc-seg-t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; letter-spacing: -.2px; }
+  .awc-seg-d { display: block; white-space: nowrap; overflow: hidden; opacity: .65; }
+  .awc-x {
+    position: absolute; top: 0; right: 0; width: 15px; height: 15px; padding: 0; display: none;
+    border: 0; border-radius: 3px; background: transparent; color: inherit; font-size: 13px; line-height: 13px; cursor: pointer;
+  }
+  .awc-x:hover { background: var(--awc-off); color: #fff; }
+  .awc-seg:hover .awc-x { display: block; }
+  .awc-h { position: absolute; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 2; }
+  .awc-h-top { top: -1px; }
+  .awc-h-bot { bottom: -1px; }
+  .awc-seg:hover .awc-h-bot::after {
+    content: ''; position: absolute; left: 50%; bottom: 2px; width: 16px; margin-left: -8px; height: 2px;
+    border-radius: 1px; background: var(--awc-on); opacity: .7;
+  }
+  .awc-mode-off .awc-seg, .awc-alt .awc-seg { pointer-events: none; }
+  .awc-mode-off .awc-seg { filter: saturate(.7); }
+
+  .awc-draft, .awc-ghost {
+    position: absolute; left: 2px; right: 2px; z-index: 8; pointer-events: none; box-sizing: border-box;
+    border-radius: 5px; color: #fff; font-size: 10px; font-weight: 700; text-align: center; padding-top: 1px; overflow: hidden;
+  }
+  .awc-draft { background: rgba(62, 156, 134, .72); }
+  .awc-draft-off { background: repeating-linear-gradient(45deg, rgba(192, 80, 77, .7) 0 6px, rgba(192, 80, 77, .45) 6px 12px); }
+  .awc-ghost { background: rgba(0, 0, 0, .3); border: 1px dashed rgba(255, 255, 255, .95); }
+  .awc-ghost-copy { background: rgba(47, 125, 107, .6); }
+  .awc-fuzz {
+    position: absolute; left: 0; right: 0; z-index: 4; pointer-events: none;
+    background: repeating-linear-gradient(-45deg, rgba(232, 150, 30, .42) 0 3px, transparent 3px 6px);
+  }
+  .awc-real { position: absolute; right: 1px; width: 3px; z-index: 6; border-radius: 2px; background: #24584c; pointer-events: none; }
+  .awc-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #d9534f; z-index: 7; pointer-events: none; }
+  .awc-now span {
+    position: absolute; left: 1px; top: -8px; padding: 0 3px; border-radius: 3px;
+    background: #d9534f; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px;
+  }
+  .awc-foot { display: flex; gap: 8px; align-items: center; padding: 4px 2px 0; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+
+  .awc-tip {
+    position: fixed; z-index: 2000; pointer-events: none; white-space: nowrap;
+    padding: 2px 8px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+    color: #fff; font: 700 11px/16px "Helvetica Neue", Arial, sans-serif; background: #2f7d6b;
+  }
+  .awc-tip-off, .awc-tip-cut { background: #a94442; }
+  .awc-tip-copy { background: #24584c; }
+
+  .awc-menu {
+    position: absolute; z-index: 30; min-width: 190px; padding: 4px 0; border-radius: 6px;
+    background: var(--red-ui-secondary-background, #fff); border: 1px solid var(--awc-line);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .2);
+  }
+  .awc-menu-item {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 5px 12px;
+    color: var(--red-ui-primary-text-color, #333); font-size: 12px; cursor: pointer;
+  }
+  .awc-menu-item i { width: 16px; text-align: center; margin-right: 4px; color: var(--awc-on); }
+  .awc-menu-item:hover:not(:disabled) { background: var(--red-ui-secondary-background-hover, #f0f0f0); }
+  .awc-menu-item:disabled { opacity: .45; cursor: default; }
+  .awc-menu-item.awc-danger i { color: var(--awc-off); }
+  .awc-menu-sep { height: 1px; margin: 4px 0; background: var(--awc-line); }
+
+  .awc-modal-back {
+    position: absolute; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 36px; background: rgba(0, 0, 0, .28); border-radius: 6px;
+  }
+  .awc-modal {
+    width: min(440px, 94%); max-height: calc(100% - 50px); overflow: auto; box-sizing: border-box;
+    padding: 12px 16px 12px; border-radius: 10px; background: var(--red-ui-secondary-background, #fff);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .3); user-select: text; -webkit-user-select: text;
+  }
+  .awc-modal h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; }
+  .awc-modal h4 i { color: var(--awc-on); }
+  .awc-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--awc-on); }
+  .awc-mrow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .awc-mrow > label { width: 82px; flex: 0 0 auto; margin: 0; font-weight: 600; white-space: nowrap; }
+  .awc-mrow input[type="time"] { width: 110px; margin: 0; }
+  .awc-mrow select { flex: 1 1 auto; margin: 0; }
+  .awc-mnote { color: var(--red-ui-secondary-text-color, #888); }
+  .awc-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+  .awc-chip {
+    min-width: 36px; height: 26px; padding: 0 6px; border-radius: 13px; cursor: pointer; font-size: 11px;
+    border: 1px solid var(--awc-line); background: var(--awc-surface); color: inherit;
+  }
+  .awc-chip.selected { background: var(--awc-on); border-color: var(--awc-on); color: #fff; }
+  .awc-quick { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; }
+  .awc-merr { min-height: 16px; color: var(--red-ui-text-color-error, #AD1625); font-size: 12px; }
+  .awc-mact { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .awc-mhint { margin: 6px 0; font-size: 11px; color: var(--red-ui-secondary-text-color, #888); }
+  .awc-ta {
+    display: block; width: 100% !important; height: 170px; box-sizing: border-box; margin: 6px 0 0; resize: vertical;
+    font: 11px/1.45 monospace; white-space: pre;
+  }
+  .awc-switch { display: flex; gap: 4px; }
+  .awc-switch .selected { background: var(--awc-on); border-color: var(--awc-on); color: #fff; }
+  .awc-check { display: flex !important; align-items: center; gap: 6px; width: auto !important; margin: 8px 0 0 !important; cursor: pointer; }
+  .awc-check input { width: auto; margin: 0; }
+  .awc-copied, .awc-ok-text { color: #2f7d6b; }
+  .awc-err-text { color: var(--red-ui-text-color-error, #AD1625); }
+</style>
+
+<script type="text/javascript">
+  (function () {
+    const randomName = (prefix) => prefix + Math.random().toString(36).slice(2, 7) + Date.now().toString().slice(-5);
+    const plainKey = (v) => String(v || '').replace(/^#:\(\S+?\)::/, '');
+    const esc = (s) => $('<span>').text(String(s)).html();
+    const validZone = function (tz) {
+      if (!tz) return true;
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: tz });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    };
+    const browserZone = function () {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch (e) {
+        return '';
+      }
+    };
+    const DATE = /^\d{4}-\d{2}-\d{2}$/;
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const OUT_LABEL = { bool: 'true / false', num: '1 / 0', str: '"on" / "off"' };
+    const ZOOM_KEY = 'afya-week-calendar-zoom';
+
+    let editor = null; // the week grid of the open dialog
+    let server = null; // { timezone, envTZ, … } of the Node-RED host
+
+    function niceDate(key, yearly) {
+      if (!key) return '';
+      const p = key.split('-');
+      return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + (yearly ? '' : ' ' + p[0]);
+    }
+
+    function periodsText(periods) {
+      if (!periods.length) return '<b>never</b> – add a period';
+      return periods
+        .map(function (p) {
+          const f = niceDate(p.from, p.yearly);
+          const t = niceDate(p.to, p.yearly);
+          const txt = f && t ? f + ' – ' + t : f ? 'from ' + f : 'until ' + t;
+          return '<b>' + txt + '</b>' + (p.yearly ? ' every year' : '');
+        })
+        .join(', ');
+    }
+
+    RED.nodes.registerType('afya-week-calendar', {
+      category: 'AFYA',
+      color: '#A6DCCF',
+      paletteLabel: 'week calendar',
+      icon: 'font-awesome/fa-calendar',
+      inputs: 1,
+      outputs: 1,
+      inputLabels: 'any message = current state · "on" / "off" / "toggle" / "auto" · "enable" / "disable" · msg.schedule',
+      outputLabels: 'msg.payload = ON / OFF (true/false, 1/0 or "on"/"off") on every change',
+      defaults: {
+        name: { value: '' },
+        schedule: {
+          value: [[], [], [], [], [], [], []],
+          validate: function (v) {
+            return Array.isArray(v) && v.length === 7 && v.every(Array.isArray);
+          },
+        },
+        snap: { value: 15 },
+        timezone: { value: '', validate: validZone },
+        randomize: {
+          value: 0,
+          validate: function (v) {
+            const n = Number(v);
+            return String(v).trim() === '' || (Number.isInteger(n) && n >= 0 && n <= 720);
+          },
+        },
+        periodMode: { value: 'always' },
+        periods: {
+          value: [],
+          validate: function (v) {
+            return Array.isArray(v) && v.every(function (p) {
+              return (!p.from || DATE.test(p.from)) && (!p.to || DATE.test(p.to));
+            });
+          },
+        },
+        outputType: { value: 'bool' },
+        topic: { value: '' },
+        sendOnStart: { value: true },
+        variableName: { value: '' },
+        scope: { value: 'global' },
+      },
+      label: function () {
+        return this.name || 'week calendar';
+      },
+      labelStyle: function () {
+        return this.name ? 'node_label_italic' : '';
+      },
+      oneditprepare: function () {
+        const node = this;
+        const core = window.AfyaWeekCore;
+
+        // --- tabs
+        const tabs = RED.tabs.create({
+          id: 'afya-wc-tabs',
+          onchange: function (tab) {
+            $('#afya-wc-tabs-content').children().hide();
+            $('#' + tab.id).show();
+            if (editor && tab.id === 'afya-wc-tab-week') editor.refresh();
+          },
+        });
+        tabs.addTab({ id: 'afya-wc-tab-week', iconClass: 'fa fa-calendar', label: 'Week' });
+        tabs.addTab({ id: 'afya-wc-tab-settings', iconClass: 'fa fa-cog', label: 'Settings' });
+
+        // --- context variable (nodes are global by default, like the other AFYA nodes)
+        const name = $('#node-input-variableName');
+        if (!plainKey(name.val())) name.val(randomName('AFYA_'));
+        name.typedInput({ types: ['global', 'flow'], typeField: '#node-input-scope' });
+
+        // --- time zone
+        const zone = $('#node-input-timezone');
+        let zones = [];
+        try {
+          zones = Intl.supportedValuesOf('timeZone');
+        } catch (e) {
+          zones = [];
+        }
+        const list = $('#afya-wc-tzlist');
+        zones.forEach(function (z) {
+          $('<option>').attr('value', z).appendTo(list);
+        });
+        const effectiveZone = function () {
+          const v = String(zone.val() || '').trim();
+          if (v && validZone(v)) return v;
+          return server && validZone(server.timezone) ? server.timezone : '';
+        };
+        function tzHint() {
+          const v = String(zone.val() || '').trim();
+          const valid = validZone(v);
+          const bz = browserZone();
+          zone.toggleClass('input-error', !valid);
+          let html = valid ? '' : '<b class="awc-warn">Unknown time zone.</b> ';
+          if (server) {
+            let now = '';
+            try {
+              const wc = core.wallClock(new Date(), server.timezone);
+              now = ', now ' + core.DAY_SHORT[wc.weekday] + ' ' + wc.hhmm;
+            } catch (e) {
+              now = '';
+            }
+            html += 'Node-RED server: <b>' + esc(server.timezone || '?') + '</b>' + now + ' · this browser: <b>' + esc(bz) + '</b>. ';
+            if (!v && server.timezone !== bz && bz) {
+              html += '<span class="awc-warn">The server runs in another time zone</span> (Docker often runs in UTC) – ' +
+                '<a href="#" id="afya-wc-usebrowser">use ' + esc(bz) + '</a>.';
+            } else if (!v) html += 'Empty = the server time zone.';
+          } else {
+            html += 'Empty = the time zone of the Node-RED server. This browser: <b>' + esc(bz) + '</b>.';
+          }
+          $('#afya-wc-tz-hint').html(html);
+          $('#afya-wc-usebrowser').on('click', function (ev) {
+            ev.preventDefault();
+            zone.val(bz).trigger('change');
+          });
+        }
+        zone.on('change input', function () {
+          tzHint();
+          summary();
+          if (editor) editor.refresh();
+        });
+
+        // --- randomization
+        $('#node-input-randomize')
+          .spinner({ min: 0, max: 720, step: 5 })
+          .on('change keyup spin spinstop', function () {
+            setTimeout(function () {
+              summary();
+              if (editor) editor.refresh();
+            }, 0);
+          });
+
+        // --- active periods
+        const plist = $('#afya-wc-periods')
+          .css('min-height', '40px')
+          .editableList({
+            addButton: 'period',
+            removable: true,
+            sortable: false,
+            height: 'auto',
+            addItem: function (row, index, data) {
+              row.addClass('afya-wc-period');
+              $('<input type="date" class="afya-wc-from">').val(data.from || '').appendTo(row);
+              $('<span>–</span>').appendTo(row);
+              $('<input type="date" class="afya-wc-to">').val(data.to || '').appendTo(row);
+              const lab = $('<label class="afya-wc-yearly"><input type="checkbox"> every year</label>').appendTo(row);
+              lab.find('input').prop('checked', !!data.yearly);
+              row.find('input').on('change input', summary);
+              summary();
+            },
+            removeItem: function () {
+              summary();
+            },
+          });
+        function readPeriods() {
+          const out = [];
+          plist.editableList('items').each(function () {
+            const r = $(this);
+            out.push({ from: r.find('.afya-wc-from').val() || '', to: r.find('.afya-wc-to').val() || '', yearly: r.find('.afya-wc-yearly input').is(':checked') });
+          });
+          return out.filter(function (p) { return p.from || p.to; });
+        }
+        function setPeriods(periods) {
+          plist.editableList('empty');
+          (periods || []).forEach(function (p) {
+            plist.editableList('addItem', p);
+          });
+        }
+        setPeriods(this.periods);
+        $('#node-input-periodMode')
+          .on('change', function () {
+            const on = $(this).val() === 'periods';
+            $('.afya-wc-periods-row').toggle(on);
+            if (on && !plist.editableList('length')) plist.editableList('addItem', { yearly: false });
+            summary();
+          })
+          .trigger('change');
+
+        $('#node-input-outputType, #node-input-sendOnStart').on('change', summary);
+        name.on('change', summary);
+
+        // --- settings for export / import
+        function getSettings() {
+          return {
+            timezone: String(zone.val() || '').trim(),
+            randomize: Math.max(0, Math.round(Number($('#node-input-randomize').val()) || 0)),
+            periodMode: $('#node-input-periodMode').val(),
+            periods: readPeriods(),
+            outputType: $('#node-input-outputType').val(),
+            sendOnStart: $('#node-input-sendOnStart').is(':checked'),
+          };
+        }
+        function applySettings(s) {
+          if (typeof s.timezone === 'string') zone.val(s.timezone);
+          if (s.randomize !== undefined) $('#node-input-randomize').val(Number(s.randomize) || 0);
+          if (Array.isArray(s.periods)) setPeriods(s.periods);
+          if (s.periodMode) $('#node-input-periodMode').val(s.periodMode === 'periods' ? 'periods' : 'always');
+          if (OUT_LABEL[s.outputType]) $('#node-input-outputType').val(s.outputType);
+          if (typeof s.sendOnStart === 'boolean') $('#node-input-sendOnStart').prop('checked', s.sendOnStart);
+          $('#node-input-periodMode').trigger('change');
+          zone.trigger('change');
+        }
+        function otherNodes() {
+          const out = [];
+          RED.nodes.eachNode(function (n) {
+            if (n.type !== 'afya-week-calendar' || n.id === node.id) return;
+            let days;
+            try {
+              days = core.normalize(n.schedule);
+            } catch (e) {
+              return;
+            }
+            const tab = RED.nodes.workspace(n.z) || RED.nodes.subflow(n.z);
+            const hours = Math.round((core.totalMinutes(days) / 60) * 10) / 10;
+            out.push({
+              label: (n.name || 'week calendar') + ' · ' + hours + ' h' + (tab ? ' · ' + (tab.label || tab.name || '') : ''),
+              days: days,
+              settings: {
+                timezone: n.timezone || '',
+                randomize: Number(n.randomize) || 0,
+                periodMode: n.periodMode || 'always',
+                periods: n.periods || [],
+                outputType: n.outputType || 'bool',
+                sendOnStart: n.sendOnStart !== false,
+              },
+            });
+          });
+          return out;
+        }
+
+        // --- summary
+        function summary() {
+          if (!editor) return;
+          const days = editor.getDays();
+          const tz = effectiveZone();
+          const R = Math.max(0, Math.round(Number($('#node-input-randomize').val()) || 0));
+          const periodMode = $('#node-input-periodMode').val();
+          const periods = periodMode === 'periods' ? readPeriods() : [];
+          const total = core.totalMinutes(days);
+          let text = '';
+          try {
+            const r = core.evaluate(days, { tz: tz, randomize: R, seed: node.id }, new Date());
+            const usable = periods.filter(function (p) { return (!p.from || DATE.test(p.from)) && (!p.to || DATE.test(p.to)); });
+            const active = periodMode !== 'periods' || (usable.length > 0 && core.inPeriods(usable, r.wc.dateKey));
+            text = 'Now <b>' + core.DAY_SHORT[r.wc.weekday] + ' ' + r.wc.hhmm + '</b> (' + esc(tz || browserZone()) + '): ';
+            if (!active) {
+              const change = usable.length ? core.nextPeriodChange(usable, r.wc.dateKey) : null;
+              text += '<b>OFF</b> – outside the active period' + (change ? ', active from <b>' + niceDate(change) + '</b>' : '') + '.';
+            } else if (r.on) {
+              text += '<b class="awc-on">ON</b>' + (r.next ? ' until <b>' + r.next.label + '</b>' : ' – always') + '.';
+            } else {
+              text += '<b>OFF</b>' + (r.next ? ', ON at <b>' + r.next.label + '</b>' : ' – no ON times yet') + '.';
+            }
+          } catch (e) {
+            text = '<b class="awc-warn">Check the settings:</b> ' + esc(e.message);
+          }
+          text += '<br>' + core.duration(total).replace(' 0 min', '') + ' ON a week';
+          if (R) text += ' · every switch moves randomly by up to <b>±' + R + ' min</b>, different every day';
+          if (periodMode === 'periods') text += ' · active ' + periodsText(periods);
+          const out = $('#node-input-outputType').val();
+          text += '.<br>Sends <code>' + esc(OUT_LABEL[out] || OUT_LABEL.bool) + '</code> on every change' +
+            ($('#node-input-sendOnStart').is(':checked') ? ' and after deploy' : '') + '; any message gets the current state';
+          const key = plainKey(name.typedInput('value'));
+          text += key ? ' · state in <code>' + name.typedInput('type') + '.' + esc(key) + '</code>.' : '.';
+          $('#afya-wc-summary').html(text);
+        }
+
+        // --- the week grid
+        let zoom;
+        try {
+          zoom = Number(localStorage.getItem(ZOOM_KEY));
+        } catch (e) {
+          zoom = NaN;
+        }
+        editor = window.AfyaWeekEditor.create(document.getElementById('afya-wc-editor'), {
+          days: this.schedule,
+          snap: this.snap,
+          zoom: Number.isFinite(zoom) && localStorage.getItem(ZOOM_KEY) !== null ? zoom : 2,
+          getPreview: function () {
+            return { tz: effectiveZone(), randomize: Number($('#node-input-randomize').val()) || 0, seed: node.id };
+          },
+          getSettings: getSettings,
+          applySettings: applySettings,
+          otherNodes: otherNodes,
+          onChange: summary,
+          onZoom: function (z) {
+            try {
+              localStorage.setItem(ZOOM_KEY, String(z));
+            } catch (e) {
+              /* private mode */
+            }
+          },
+        });
+
+        tzHint();
+        summary();
+        $.getJSON('afya-week-calendar/server-time')
+          .done(function (data) {
+            server = data;
+            tzHint();
+            summary();
+            if (editor) editor.refresh();
+          })
+          .fail(function () {
+            server = null;
+          });
+      },
+      oneditsave: function () {
+        if (editor) {
+          this.schedule = editor.getDays();
+          this.snap = editor.getSnap();
+          editor.destroy();
+          editor = null;
+        }
+        const periods = [];
+        $('#afya-wc-periods').editableList('items').each(function () {
+          const r = $(this);
+          const p = { from: r.find('.afya-wc-from').val() || '', to: r.find('.afya-wc-to').val() || '', yearly: r.find('.afya-wc-yearly input').is(':checked') };
+          if (p.from || p.to) periods.push(p);
+        });
+        this.periods = periods;
+        this.timezone = String($('#node-input-timezone').val() || '').trim();
+        $('#node-input-timezone').val(this.timezone);
+        this.randomize = Math.max(0, Math.round(Number($('#node-input-randomize').val()) || 0));
+        $('#node-input-randomize').val(this.randomize);
+      },
+      oneditcancel: function () {
+        if (editor) {
+          editor.destroy();
+          editor = null;
+        }
+      },
+      oneditdelete: function () {
+        if (editor) {
+          editor.destroy();
+          editor = null;
+        }
+      },
+      oneditresize: function (size) {
+        let height = size.height;
+        $('#dialog-form .afya-wc > div:not(#afya-wc-tabs-content)').each(function () {
+          height -= $(this).outerHeight(true);
+        });
+        height = Math.max(300, height - 6);
+        $('#afya-wc-tabs-content').css('height', height + 'px');
+        if (editor) editor.resize(height - 10);
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="afya-week-calendar">
+  <div class="afya-form afya-wc">
+    <div class="form-row">
+      <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+      <input type="text" id="node-input-name" placeholder="optional" style="width: 65%;">
+    </div>
+    <div class="form-row afya-wc-tabrow">
+      <ul style="min-width: 420px; margin-bottom: 0;" id="afya-wc-tabs"></ul>
+    </div>
+    <div id="afya-wc-tabs-content">
+      <div id="afya-wc-tab-week"><div id="afya-wc-editor"></div></div>
+
+      <div id="afya-wc-tab-settings" style="display: none;">
+        <div class="afya-section"><i class="fa fa-globe"></i> Time</div>
+        <div class="form-row">
+          <label for="node-input-timezone"><i class="fa fa-clock-o"></i> Time zone</label>
+          <input type="text" id="node-input-timezone" list="afya-wc-tzlist" placeholder="server time zone" autocomplete="off" style="width: 65%;">
+          <datalist id="afya-wc-tzlist"></datalist>
+        </div>
+        <div class="afya-hint" id="afya-wc-tz-hint"></div>
+        <div class="form-row">
+          <label for="node-input-randomize"><i class="fa fa-random"></i> Randomize</label>
+          <input type="text" id="node-input-randomize" style="width: 70px;">
+          <span class="afya-unit">± minutes</span>
+        </div>
+        <div class="afya-hint">Every switching time moves by a random amount up to ± this, different every day – e.g. lights
+          while you are away. A short ON/OFF time never disappears. <b>0</b> = exact times.</div>
+
+        <div class="afya-section"><i class="fa fa-calendar-check-o"></i> Active period</div>
+        <div class="form-row">
+          <label for="node-input-periodMode"><i class="fa fa-power-off"></i> Active</label>
+          <select id="node-input-periodMode" style="width: 65%;">
+            <option value="always">always</option>
+            <option value="periods">only from … to … (periods below)</option>
+          </select>
+        </div>
+        <div class="form-row afya-wc-periods-row"><ol id="afya-wc-periods"></ol></div>
+        <div class="afya-hint afya-wc-periods-row" style="margin-left: 0;">Both dates inclusive, an empty date = open end.
+          <b>every year</b> repeats it yearly, e.g. a heating season 1 Dec – 31 Mar. Outside the periods the node is OFF.</div>
+
+        <div class="afya-section"><i class="fa fa-sign-out"></i> Output</div>
+        <div class="form-row">
+          <label for="node-input-outputType"><i class="fa fa-toggle-on"></i> Payload</label>
+          <select id="node-input-outputType" style="width: 65%;">
+            <option value="bool">true / false</option>
+            <option value="num">1 / 0</option>
+            <option value="str">"on" / "off"</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="node-input-topic"><i class="fa fa-tasks"></i> Topic</label>
+          <input type="text" id="node-input-topic" placeholder="optional" style="width: 65%;">
+        </div>
+        <div class="afya-check">
+          <input type="checkbox" id="node-input-sendOnStart">
+          <label for="node-input-sendOnStart">Send the state after deploy / restart</label>
+        </div>
+
+        <div class="afya-section"><i class="fa fa-database"></i> Context variable</div>
+        <div class="form-row">
+          <label for="node-input-variableName"><i class="fa fa-globe"></i> Variable</label>
+          <input type="text" id="node-input-variableName" style="width: 65%;">
+          <input type="hidden" id="node-input-scope">
+        </div>
+        <div class="afya-hint">Holds <code>{ value, state, reason, next, … }</code>. Choose <b>global</b> to read it from any flow.</div>
+      </div>
+    </div>
+    <div class="afya-summary" id="afya-wc-summary-box"><i class="fa fa-info-circle"></i><span id="afya-wc-summary"></span></div>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="afya-week-calendar">
+  <p>Weekly time switch. Paint the ON times on a week calendar – the node sends <code>true</code> / <code>false</code>
+    (or <code>1</code> / <code>0</code>) whenever the time of day in the chosen time zone enters or leaves them.
+    Optionally every switching time moves randomly (presence simulation) and the node is active only in given periods.</p>
+
+  <h3>Week (painting)</h3>
+  <ul>
+    <li><b>Drag</b> on the grid – paint an ON time; drag sideways for several days at once.</li>
+    <li><b>Click</b> an empty place – exact times, more days, overnight (<code>22:00 → 06:00</code>).</li>
+    <li><b>Drag a block</b> – move · hold <b>Shift</b> – copy · top/bottom <b>edge</b> – stretch · <b>click</b> – edit.</li>
+    <li><b>Ctrl/⌘ + click</b> on a block – cut out one grid step · <b>×</b> – delete.</li>
+    <li><b>OFF</b> mode or hold <b>Alt</b> – erase by dragging.</li>
+    <li><b>Day name</b> – copy / paste / copy to Mon–Fri / clear the day. <b>Ctrl/⌘+Z</b> – undo.</li>
+    <li><b>Export</b> / <b>Import</b> – copy the week (and settings) to another node, or pick another node in Import.</li>
+  </ul>
+
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Any message gets the current state (the message is passed on with the new <code>payload</code>).</dd>
+    <dt class="optional">payload <span class="property-type">"on" | "off" | "toggle" | "auto"</span></dt>
+    <dd>Manual ON / OFF until the schedule itself changes next time (like a thermostat); <code>auto</code> ends it.</dd>
+    <dt class="optional">payload <span class="property-type">"enable" | "disable"</span></dt>
+    <dd>Switches the node off (sends OFF) and on again. Also <code>msg.enable = true / false</code>. Resets on redeploy.</dd>
+    <dt class="optional">schedule <span class="property-type">string | object | array</span></dt>
+    <dd>Replaces the week until redeploy – the export (JSON or text, e.g. <code>"mon-fri 07:00-22:00"</code>),
+      <code>{ mon: ["07:00-09:00"], … }</code> or 7 lists of <code>[startMinute, endMinute]</code>.</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">boolean | number | string</span></dt>
+    <dd>ON / OFF as <code>true / false</code>, <code>1 / 0</code> or <code>"on" / "off"</code> – sent on every change
+      (checked at every full minute) and, if set, after deploy.</dd>
+    <dt>calendar <span class="property-type">object</span></dt>
+    <dd><code>state, reason</code> (<code>schedule</code>, <code>override</code>, <code>disabled</code>, <code>inactive</code>),
+      <code>scheduled, enabled, active, next { state, date, time, label, inMinutes }, periodChange, timezone, localTime, randomize</code>.</dd>
+  </dl>
+
+  <h3>Details</h3>
+  <p><b>Time zone</b>: empty = the time zone of the Node-RED server. Node-RED in Docker often runs in UTC – then pick
+    e.g. <code>Europe/Warsaw</code> (summer/winter time is handled).</p>
+  <p><b>Randomize ± minutes</b>: every switching time moves by a random amount up to ± this – different every day, the same
+    after a restart, different in every node. Times close to each other move less, so their order never changes and a short ON or
+    OFF time never disappears. In the grid: hatched = random range, thin bar on the right = the real times this week.</p>
+  <p><b>Active period</b>: outside the periods the node is OFF. <i>every year</i> repeats a period yearly (also across the new year).</p>
+  <p>The state is also kept in a <b>global</b> or <b>flow</b> context variable.</p>
+
+  <h3>Polski</h3>
+  <p>Tygodniowy zegar sterujący. Malujesz godziny włączenia na kalendarzu tygodnia – węzeł wysyła <code>true</code>/<code>false</code>
+    (<code>1</code>/<code>0</code>) przy każdej zmianie, wg godziny w wybranej strefie czasowej. Opcjonalnie losowe przesunięcie
+    każdej zmiany o ± minut (symulacja obecności) i aktywność tylko w okresach od … do (też co roku).</p>
+  <p>Malowanie jak w grafiku kręgielni: przeciągnij – włącz (w bok – kilka dni), klik – dokładne godziny, przeciągnij blok –
+    przesuń (Shift – kopiuj), krawędź – rozciągnij, Ctrl/⌘ + klik – wytnij, tryb OFF lub Alt – gumka, nazwa dnia – kopiuj/wklej,
+    Ctrl/⌘+Z – cofnij. <b>Export / Import</b> – przeniesienie tygodnia i ustawień do innego węzła.</p>
+  <p>Wejście: dowolna wiadomość – aktualny stan; <code>on</code>/<code>off</code>/<code>toggle</code> – ręcznie do najbliższej zmiany
+    w grafiku, <code>auto</code> – koniec ręcznego; <code>enable</code>/<code>disable</code>; <code>msg.schedule</code> – nowy grafik.</p>
+
+  <p><small>Marcin Chuć · MIT</small></p>
+</script>

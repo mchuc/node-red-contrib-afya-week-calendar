@@ -1,0 +1,54 @@
+{
+  "name": "node-red-contrib-afya-week-calendar",
+  "version": "0.1.0",
+  "description": "Node-RED weekly time switch: paint ON times on a week calendar (drag, move, copy, stretch – like Outlook) and get true/false (1/0) by the time of day in your time zone, with optional ± random offset and active periods (from … to, also yearly).",
+  "main": "afya-week-calendar/afya-week-calendar.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "node-red",
+    "afya",
+    "week",
+    "calendar",
+    "schedule",
+    "scheduler",
+    "timer",
+    "time switch",
+    "timeswitch",
+    "weekly",
+    "time zone",
+    "random",
+    "presence simulation",
+    "heating",
+    "lights"
+  ],
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "afya-week-calendar": "afya-week-calendar/afya-week-calendar.js"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "afya-week-calendar/*.js",
+    "afya-week-calendar/*.html",
+    "resources/*.js",
+    "examples/*.json",
+    "LICENSE",
+    "README.md",
+    "change.log"
+  ],
+  "author": "Marcin Chuć <marcin@afya.pl> (https://github.com/mchuc)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mchuc/node-red-contrib-afya-week-calendar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mchuc/node-red-contrib-afya-week-calendar/issues"
+  },
+  "homepage": "https://github.com/mchuc/node-red-contrib-afya-week-calendar#readme"
+}

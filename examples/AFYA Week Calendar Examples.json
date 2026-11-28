@@ -1,0 +1,353 @@
+[
+  {
+    "id": "a1f0c0de0000001",
+    "type": "comment",
+    "name": "AFYA week calendar – examples (open a node and paint the week)",
+    "info": "Drag on the grid = ON, drag a block = move (Shift = copy), click = exact times. Export / Import copies the week to another node.",
+    "x": 330,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "a1f0c0de0000002",
+    "type": "inject",
+    "name": "what now?",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 120,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "crontab": "",
+    "onceDelay": 0.1
+  },
+  {
+    "id": "a1f0c0de0000003",
+    "type": "inject",
+    "name": "on (until next change)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "on",
+    "payloadType": "str",
+    "x": 170,
+    "y": 160,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000004",
+    "type": "inject",
+    "name": "off (until next change)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "off",
+    "payloadType": "str",
+    "x": 170,
+    "y": 200,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000005",
+    "type": "inject",
+    "name": "auto",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "auto",
+    "payloadType": "str",
+    "x": 130,
+    "y": 240,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000006",
+    "type": "inject",
+    "name": "disable",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "disable",
+    "payloadType": "str",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000007",
+    "type": "inject",
+    "name": "enable",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "enable",
+    "payloadType": "str",
+    "x": 130,
+    "y": 320,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000008",
+    "type": "inject",
+    "name": "msg.schedule = weekdays 07-22",
+    "props": [
+      {
+        "p": "schedule",
+        "v": "mon-fri 07:00-22:00",
+        "vt": "str"
+      }
+    ],
+    "x": 200,
+    "y": 360,
+    "wires": [
+      [
+        "a1f0c0de0000010"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "a1f0c0de0000010",
+    "type": "afya-week-calendar",
+    "name": "Lights – away mode",
+    "schedule": [
+      [
+        [
+          390,
+          465
+        ],
+        [
+          990,
+          1380
+        ]
+      ],
+      [
+        [
+          390,
+          465
+        ],
+        [
+          990,
+          1380
+        ]
+      ],
+      [
+        [
+          390,
+          465
+        ],
+        [
+          990,
+          1380
+        ]
+      ],
+      [
+        [
+          390,
+          465
+        ],
+        [
+          990,
+          1380
+        ]
+      ],
+      [
+        [
+          390,
+          465
+        ],
+        [
+          990,
+          1380
+        ]
+      ],
+      [
+        [
+          480,
+          1410
+        ]
+      ],
+      [
+        [
+          480,
+          1410
+        ]
+      ]
+    ],
+    "snap": 15,
+    "timezone": "Europe/Warsaw",
+    "randomize": 30,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "bool",
+    "topic": "lights",
+    "sendOnStart": true,
+    "variableName": "AFYA_lights",
+    "scope": "global",
+    "x": 470,
+    "y": 200,
+    "wires": [
+      [
+        "a1f0c0de0000020"
+      ]
+    ]
+  },
+  {
+    "id": "a1f0c0de0000011",
+    "type": "afya-week-calendar",
+    "name": "Christmas lights",
+    "schedule": [
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ],
+      [
+        [
+          960,
+          1410
+        ]
+      ]
+    ],
+    "snap": 15,
+    "timezone": "Europe/Warsaw",
+    "randomize": 0,
+    "periodMode": "periods",
+    "periods": [
+      {
+        "from": "2026-12-06",
+        "to": "2027-01-06",
+        "yearly": true
+      }
+    ],
+    "outputType": "num",
+    "topic": "xmas",
+    "sendOnStart": true,
+    "variableName": "AFYA_xmas",
+    "scope": "global",
+    "x": 460,
+    "y": 300,
+    "wires": [
+      [
+        "a1f0c0de0000020"
+      ]
+    ]
+  },
+  {
+    "id": "a1f0c0de0000020",
+    "type": "debug",
+    "name": "state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 690,
+    "y": 240,
+    "wires": []
+  }
+]

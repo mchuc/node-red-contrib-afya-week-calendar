@@ -1,0 +1,13 @@
+0.1.0 (2026-11-27):
+- First version: weekly time switch, true/false (1/0, "on"/"off") by the time of day in a chosen time zone
+- Week editor modelled on the Parkowa bowling lane schedule: drag to paint (several days at once), click for exact
+  times (also overnight), drag to move, Shift = copy, stretch by the edges, Ctrl/⌘ + click = cut, × = delete,
+  OFF mode / Alt = erase, day menu (copy / paste / Mon–Fri / weekend / clear), undo / redo, grid 5–60 min, zoom
+- Export / Import (JSON with settings or plain text, Polish day names too), copy the week of another node
+- Randomize ± minutes: different every day, stable after a restart, order of switching always kept;
+  hatched random range and the real times of this week shown in the grid
+- Active periods from … to …, also every year (across the new year)
+- Manual on / off / toggle until the next scheduled change, auto, enable / disable, msg.schedule
+- Server time zone shown in the editor (warning when Node-RED runs in UTC, e.g. in Docker)
+- State in a global/flow context variable, palette category "AFYA", English UI with English + Polish help
+- MIT license, Node-RED >= 3.0, Node.js >= 18, unit tests (`npm test`)
