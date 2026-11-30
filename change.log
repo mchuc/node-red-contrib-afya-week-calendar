@@ -1,3 +1,11 @@
+0.3.1 (2026-11-30):
+- New: a button on the node, like an inject – the current state on the 1st output and, with the tick on, a tick on
+  the 2nd output right away (also while OFF, msg.tick.manual = true)
+- Examples: heating (EN / PL) with MIN_TEMP / MAX_TEMP safety and a boost timer that ignores a restarted or
+  cancelled boost; new example "tick every 2 h"; with other AFYA nodes: ksef-kalendarz (node-red-contrib-afya-ksef)
+  and librus-kalendarz (node-red-contrib-afya-librus)
+- README: screenshots (the week, the tick settings, the heating and tick examples)
+
 0.3.0 (2026-11-30):
 - New: tick on a 2nd output (Settings → Tick) every N milliseconds, seconds, minutes or hours, counted from the start
   of the current period (8:00–18:00 every 2 h → 8, 10, 12, 14, 16; also after a restart in the middle of the period).

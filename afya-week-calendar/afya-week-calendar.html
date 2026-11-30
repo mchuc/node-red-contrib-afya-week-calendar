@@ -434,6 +434,30 @@
         variableName: { value: '' },
         scope: { value: 'global' },
       },
+      // a button like the inject node: the current state now (1st output) and a tick (2nd output)
+      button: {
+        enabled: function () {
+          return !this.changed;
+        },
+        onclick: function () {
+          const node = this;
+          const I = window.AfyaWeekI18n;
+          const lang = I.resolve(node.lang || 'auto', sysLocale());
+          if (node.changed) return RED.notify(I.t(lang, 'b_undeployed'), 'warning');
+          const label = $('<span>').text(node.name || 'week calendar').html();
+          $.ajax({
+            url: 'afya-week-calendar/' + node.id,
+            type: 'POST',
+            success: function () {
+              RED.notify(I.t(lang, node.tick ? 'b_sentTick' : 'b_sent', { name: label }), { type: 'success', id: 'afya-week-calendar' });
+            },
+            error: function (xhr, status) {
+              if (xhr.status === 404) RED.notify(I.t(lang, 'b_notDeployed'), 'error');
+              else RED.notify(I.t(lang, 'b_failed', { e: $('<span>').text(xhr.responseText || status).html() }), 'error');
+            },
+          });
+        },
+      },
       label: function () {
         return this.name || 'week calendar';
       },
@@ -1164,6 +1188,8 @@
       <code>next { level, name, value, state, date, time, label, inMinutes }</code>,
       <code>scheduledLevel, enabled, active, periodChange, timezone, localTime, randomize</code>.</dd>
   </dl>
+  <p><b>Button</b> on the left of the node (like an inject): sends the current state on the 1st output and – with the tick
+    on – a tick on the 2nd output right away, also while OFF (<code>msg.tick.manual = true</code>), e.g. to test KSeF.</p>
   <p><b>2nd output – tick</b> (with <i>Send a tick on a 2nd output</i>): every N milliseconds, seconds, minutes or hours,
     counted from the start of the current period – e.g. 8:00–18:00 every 2 h → 8:00, 10:00, 12:00, 14:00, 16:00
     (also after a restart in the middle of the period).</p>
@@ -1204,6 +1230,8 @@
     okresu – np. 8:00–18:00 co 2 h → 8, 10, 12, 14, 16 (także po restarcie w środku okresu). Przy stanach 0 i 1 tik idzie tylko
     w czasie <b>ON</b> z timestampem jak inject (np. do odpytywania KSeF); przy większej liczbie stanów w każdym stanie powtarza
     jego wartość. <code>msg.tick = { n, every, since }</code>.</p>
+  <p><b>Przycisk</b> po lewej stronie węzła (jak w inject): od razu wysyła aktualny stan na 1. wyjście, a przy włączonym tiku
+    także tik na 2. wyjście – również w czasie OFF (<code>msg.tick.manual = true</code>), np. żeby sprawdzić KSeF.</p>
 
   <p><small>Marcin Chuć · MIT</small></p>
 </script>

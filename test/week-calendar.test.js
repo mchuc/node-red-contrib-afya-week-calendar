@@ -317,3 +317,22 @@ test('tick: manual on starts it at once, auto stops it; a too short interval is 
   assert.equal(calendar.settings({ schedule: SCHEDULE, tick: true, tickEvery: 2, tickUnit: 'h' }).tick, 7200000);
   assert.equal(calendar.settings({ schedule: SCHEDULE }).tick, 0);
 });
+
+test('button on the node: the current state, plus a tick (also while OFF) when the tick is on', async () => {
+  at('2026-11-27T19:00:00Z'); // Fri 20:00 → OFF
+  let { node } = setup({ tick: true, tickEvery: 2, tickUnit: 'h', topic: 'ksef' });
+  node._trigger();
+  const [state, tick] = node.sent.at(-1);
+  assert.equal(state.payload, false);
+  assert.equal(state.topic, 'ksef');
+  assert.equal(typeof tick.payload, 'number');
+  assert.equal(tick.tick.manual, true);
+  assert.equal(tick.tick.n, null);
+  assert.equal(tick.calendar.level, 0);
+  ({ node } = setup({})); // without the tick: only the state
+  node._trigger();
+  assert.equal(node.sent.at(-1).payload, false);
+  assert.ok(!Array.isArray(node.sent.at(-1)));
+  ({ node } = setup({ timezone: 'Mars/Base' }));
+  assert.throws(() => node._trigger(), /unknown time zone/);
+});

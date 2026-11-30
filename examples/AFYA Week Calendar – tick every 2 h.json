@@ -1,0 +1,318 @@
+[
+  {
+    "id": "a1f0c0de0000100",
+    "type": "tab",
+    "label": "AFYA week calendar – tick",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "a1f0c0de0000101",
+    "type": "comment",
+    "z": "a1f0c0de0000100",
+    "name": "Tick: ask every 2 h while ON (e.g. KSeF) · press the button on the node to ask now",
+    "info": "EN: *ask every 2 h* is ON Mon–Fri 8:00–18:00 and has **Settings → Tick** every 2 h: the 2nd output sends a timestamp at 8:00, 10:00, 12:00, 14:00 and 16:00 – also after a restart in the middle of the day. Connect it to anything that polls, e.g. the KSeF node (node-red-contrib-afya-ksef). The button on the left of the node sends the state and a tick now.\n*heating* has 3 states – its tick repeats the temperature every 15 min, in every state.\n\nPL: *ask every 2 h* ma ON pn–pt 8:00–18:00 i **Ustawienia → Tik** co 2 h: 2. wyjście wysyła timestamp o 8:00, 10:00, 12:00, 14:00 i 16:00 – także po restarcie w środku dnia. Podłącz to do czegoś, co odpytuje, np. węzła KSeF. Przycisk po lewej stronie węzła wysyła stan i tik od razu. *heating* ma 3 stany – tik powtarza temperaturę co 15 min.",
+    "x": 400,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "a1f0c0de0000110",
+    "type": "afya-week-calendar",
+    "z": "a1f0c0de0000100",
+    "snap": 15,
+    "timezone": "",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "topic": "",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "",
+    "scope": "global",
+    "name": "ask every 2 h",
+    "schedule": [
+      [
+        [
+          480,
+          1080,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1080,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1080,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1080,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1080,
+          1
+        ]
+      ],
+      [],
+      []
+    ],
+    "states": [
+      {
+        "name": "OFF",
+        "value": "",
+        "vt": "num"
+      },
+      {
+        "name": "ON",
+        "value": "",
+        "vt": "num"
+      }
+    ],
+    "outputType": "bool",
+    "tick": true,
+    "tickEvery": 2,
+    "tickUnit": "h",
+    "outputs": 2,
+    "x": 180,
+    "y": 140,
+    "wires": [
+      [
+        "a1f0c0de0000111"
+      ],
+      [
+        "a1f0c0de0000112"
+      ]
+    ]
+  },
+  {
+    "id": "a1f0c0de0000111",
+    "type": "debug",
+    "z": "a1f0c0de0000100",
+    "name": "state (only on a change)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 480,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "a1f0c0de0000112",
+    "type": "debug",
+    "z": "a1f0c0de0000100",
+    "name": "tick → connect e.g. the KSeF node",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 500,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "a1f0c0de0000120",
+    "type": "afya-week-calendar",
+    "z": "a1f0c0de0000100",
+    "snap": 15,
+    "timezone": "",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "topic": "",
+    "sendOnStart": true,
+    "lang": "auto",
+    "variableName": "",
+    "scope": "global",
+    "name": "heating",
+    "schedule": [
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          960,
+          1
+        ],
+        [
+          960,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          960,
+          1
+        ],
+        [
+          960,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          960,
+          1
+        ],
+        [
+          960,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          960,
+          1
+        ],
+        [
+          960,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          330,
+          450,
+          2
+        ],
+        [
+          450,
+          960,
+          1
+        ],
+        [
+          960,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          420,
+          1320,
+          2
+        ]
+      ],
+      [
+        [
+          420,
+          1320,
+          2
+        ]
+      ]
+    ],
+    "states": [
+      {
+        "name": "20 °C",
+        "value": "20",
+        "vt": "num"
+      },
+      {
+        "name": "21.5 °C",
+        "value": "21.5",
+        "vt": "num"
+      },
+      {
+        "name": "22.5 °C",
+        "value": "22.5",
+        "vt": "num"
+      }
+    ],
+    "outputType": "value",
+    "tick": true,
+    "tickEvery": 15,
+    "tickUnit": "min",
+    "outputs": 2,
+    "x": 160,
+    "y": 300,
+    "wires": [
+      [
+        "a1f0c0de0000121"
+      ],
+      [
+        "a1f0c0de0000122"
+      ]
+    ]
+  },
+  {
+    "id": "a1f0c0de0000121",
+    "type": "debug",
+    "z": "a1f0c0de0000100",
+    "name": "temperature (only on a change)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 490,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "a1f0c0de0000122",
+    "type": "debug",
+    "z": "a1f0c0de0000100",
+    "name": "temperature again every 15 min",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 490,
+    "y": 340,
+    "wires": []
+  }
+]

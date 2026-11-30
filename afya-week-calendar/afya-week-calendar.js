@@ -62,6 +62,17 @@ module.exports = function (RED) {
       const wc = core.wallClock(new Date(), '');
       res.json({ now: Date.now(), timezone: core.systemTimeZone(), envTZ: process.env.TZ || '', dateKey: wc.dateKey, hhmm: wc.hhmm, weekday: wc.weekday });
     });
+    // the button on the node (like an inject): current state on the 1st output + a tick on the 2nd
+    RED.httpAdmin.post('/afya-week-calendar/:id', RED.auth.needsPermission('afya-week-calendar.write'), (req, res) => {
+      const n = RED.nodes.getNode(req.params.id);
+      if (!n || typeof n._trigger !== 'function') return res.sendStatus(404);
+      try {
+        n._trigger();
+        res.sendStatus(200);
+      } catch (e) {
+        res.status(500).send(e.message);
+      }
+    });
   }
 
   function AFYAWeekCalendar(config) {
@@ -213,16 +224,18 @@ module.exports = function (RED) {
       if (tickSince + tickNext * s.tick < now - 1000) tickNext = Math.ceil((now - tickSince) / s.tick); // skip missed ticks
       tickTimer = setTimeout(fireTick, Math.max(0, tickSince + tickNext * s.tick - now));
     }
+    function tickMessage(st, n, manual) {
+      const msg = { payload: onOff() ? Date.now() : payload(st.level), tick: { n, every: s.tick, since: tickSince } };
+      if (manual) msg.tick.manual = true;
+      if (topic) msg.topic = topic;
+      msg.calendar = info(st);
+      return msg;
+    }
     function fireTick() {
       tickTimer = null;
       const n = tickNext;
       tickNext += 1;
-      if (last && ticking(last)) {
-        const msg = { payload: onOff() ? Date.now() : payload(last.level), tick: { n, every: s.tick, since: tickSince } };
-        if (topic) msg.topic = topic;
-        msg.calendar = info(last);
-        node.send([null, msg]);
-      }
+      if (last && ticking(last)) node.send([null, tickMessage(last, n, false)]);
       planTick();
     }
     function startTicks(age) {
@@ -259,6 +272,15 @@ module.exports = function (RED) {
     }
 
     node._tick = tick; // for tests
+    /** The button on the node: the current state now, and a tick too (also while OFF – to test the path). */
+    node._trigger = () => {
+      if (s.error) throw new Error(s.error);
+      const st = compute();
+      refresh(st);
+      const msg = message({}, st);
+      if (s.tick) node.send([msg, tickMessage(st, null, true)]);
+      else node.send(msg);
+    };
     node._ticks = () => ({ since: tickSince, next: tickNext, running: !!tickTimer });
 
     function plan() {
