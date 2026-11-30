@@ -1,3 +1,9 @@
+0.3.0 (2026-11-30):
+- New: tick on a 2nd output (Settings → Tick) every N milliseconds, seconds, minutes or hours, counted from the start
+  of the current period (8:00–18:00 every 2 h → 8, 10, 12, 14, 16; also after a restart in the middle of the period).
+  ON/OFF node: only while ON, payload = timestamp (like an inject) – e.g. to poll KSeF; more states: the value of the
+  current state again in every state. msg.tick = { n, every, since }. The 1st output still sends only on a change.
+
 0.2.0 (2026-11-28):
 - States 0–15 instead of only ON/OFF: state 0 is basal (all empty time), states 1–15 are painted and never overlap;
   every state has a name and a value (number, text, true/false, JSON)

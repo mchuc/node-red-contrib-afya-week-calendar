@@ -122,6 +122,22 @@ Use whichever you need – `msg.payload` as chosen, and `msg.calendar` always ha
 `reason`: `schedule`, `override` (manual), `disabled` or `inactive` (outside the active periods).
 The context variable holds the same object plus `value` (what the node sends), `stateValue` and `timestamp`.
 
+### Tick (2nd output)
+
+**Settings → Tick → Send a tick on a 2nd output**, every N milliseconds, seconds, minutes or hours. The ticks are
+counted from the start of the current period, so 8:00–18:00 every 2 h gives 8:00, 10:00, 12:00, 14:00, 16:00 – also
+after a restart in the middle of the period (the next tick is still 10:00, 12:00 …), and any interval works
+(13 min, 17 min, 2 h …), unlike the *inject* node.
+
+* **ON/OFF node** (states 0 and 1): ticks only while **ON**, `msg.payload` = timestamp, like an *inject* –
+  e.g. to poll KSeF every 2 h during office hours,
+* **more states**: ticks in every state, `msg.payload` = the value of the current state again (as chosen in *Payload*),
+  counted from the start of that state,
+* `msg.tick = { n, every, since }` – number of the tick in the period (0 = at its start), interval in ms,
+  start of the period; `msg.topic` and `msg.calendar` as on the 1st output.
+
+The 1st output still sends only on a change. Turning the tick off removes the 2nd output.
+
 ### Status
 
 At the dot: **current time · state · how long it still lasts**, e.g. `10:44 · 23.5 °C · 8 h 16 min left`,
@@ -237,6 +253,17 @@ Dowolna wiadomość – aktualny stan; `msg.level = N` – ręcznie stan N do na
 Wyjście przy każdej zmianie (sprawdzane co pełną minutę): `msg.payload` wg ustawienia, a `msg.calendar` zawsze ma
 `level` (numer), `value` (wartość) i `name` (nazwę) – korzystasz z tego, czego potrzebujesz. Status przy kropce:
 **godzina · stan · ile jeszcze**, np. `10:44 · 23.5 °C · zostało 8 h 16 min`.
+
+**Tik (2. wyjście)** – *Ustawienia → Tik → Wysyłaj tik na 2. wyjście*, co N milisekund, sekund, minut albo godzin.
+Liczone od początku bieżącego okresu: 8:00–18:00 co 2 h → 8:00, 10:00, 12:00, 14:00, 16:00, także po restarcie w środku
+okresu, i z dowolnym odstępem (13 min, 17 min, 2 h …) – czego nie da się ustawić w *inject*.
+
+* **węzeł ON/OFF** (stany 0 i 1): tik tylko w czasie **ON**, `msg.payload` = timestamp jak w *inject* – np. odpytywanie
+  KSeF co 2 h w godzinach pracy,
+* **więcej stanów**: tik w każdym stanie, `msg.payload` = wartość bieżącego stanu jeszcze raz, liczone od początku stanu,
+* `msg.tick = { n, every, since }` – numer tiku w okresie (0 = na jego początku), odstęp w ms, początek okresu.
+
+Pierwsze wyjście nadal wysyła tylko przy zmianie. Wyłączenie tiku usuwa 2. wyjście.
 
 ### Przykład: ogrzewanie na stanach
 

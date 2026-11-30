@@ -11,6 +11,9 @@ const i18n = require('../resources/week-i18n.js');
 
 const OUTPUT_TYPES = ['bool', 'num', 'str', 'value', 'name', 'object'];
 const MAX_RANDOM = 720;
+const TICK_UNITS = { ms: 1, s: 1000, min: 60000, h: 3600000 };
+const MIN_TICK = 50; // ms
+const MAX_TICK = 7 * 86400000;
 
 /** Validated settings of a node → { days, tz, randomize, periods, states, values, output } or { error }. */
 function settings(config) {
@@ -29,7 +32,15 @@ function settings(config) {
       }
     });
     const output = OUTPUT_TYPES.includes(config.outputType) ? config.outputType : 'bool';
-    return { days, tz, randomize, periods, states, values, output };
+    // tick: 2nd output every N ms/s/min/h – ON/OFF node: only while ON (timestamp), more states: repeats the value
+    let tick = 0;
+    if (config.tick) {
+      tick = Math.round(Number(config.tickEvery) * (TICK_UNITS[config.tickUnit] || TICK_UNITS.min));
+      if (!Number.isFinite(tick) || tick < MIN_TICK || tick > MAX_TICK) {
+        return { error: `tick: every ${config.tickEvery} ${config.tickUnit || 'min'} – allowed 50 ms … 7 days` };
+      }
+    }
+    return { days, tz, randomize, periods, states, values, output, tick };
   } catch (e) {
     return { error: e.message };
   }
@@ -72,6 +83,9 @@ module.exports = function (RED) {
     let startTimer = null;
     let shownStatus = '';
     let published = '';
+    let tickTimer = null;
+    let tickSince = 0; // start of the current period (ms), ticks at since + n × every
+    let tickNext = 0;
 
     const nameOf = (level) => (s.states[level] ? s.states[level].name : core.defaultStateName(level));
     const valueOf = (level) => (level < s.values.length ? s.values[level] : level);
@@ -173,10 +187,60 @@ module.exports = function (RED) {
       node.context()[scope].set(key, { ...data, timestamp: Date.now() }, store);
     }
 
-    function refresh(st) {
+    // --- tick (2nd output): ON/OFF node – every N while ON, payload = timestamp (like inject);
+    //     more states – the value of the current state again every N. Counted from the start of the period.
+    const onOff = () => s.states.length <= 2;
+    const ticking = (st) => s.tick > 0 && (onOff() ? st.level > 0 : true);
+
+    /** How long (ms) the current state has lasted by the schedule – minute by minute back, at most a week. */
+    function stateAge(st) {
+      const now = module.exports.now().getTime();
+      if (st.reason !== 'schedule') return 0;
+      const minute = Math.floor(now / 60000) * 60000;
+      for (let i = 1; i <= 7 * 1440; i++) {
+        const sch = core.evaluate(s.days, { tz: s.tz, randomize: s.randomize, seed }, new Date(minute - i * 60000));
+        const level = core.inPeriods(s.periods, sch.wc.dateKey) ? sch.level : 0;
+        if (level !== st.level) return now - (minute - (i - 1) * 60000);
+      }
+      return Math.floor(st.wc.minute) * 60000 + (now % 60000); // the same state all week – count from midnight
+    }
+    function stopTicks() {
+      if (tickTimer) clearTimeout(tickTimer);
+      tickTimer = null;
+    }
+    function planTick() {
+      const now = Date.now();
+      if (tickSince + tickNext * s.tick < now - 1000) tickNext = Math.ceil((now - tickSince) / s.tick); // skip missed ticks
+      tickTimer = setTimeout(fireTick, Math.max(0, tickSince + tickNext * s.tick - now));
+    }
+    function fireTick() {
+      tickTimer = null;
+      const n = tickNext;
+      tickNext += 1;
+      if (last && ticking(last)) {
+        const msg = { payload: onOff() ? Date.now() : payload(last.level), tick: { n, every: s.tick, since: tickSince } };
+        if (topic) msg.topic = topic;
+        msg.calendar = info(last);
+        node.send([null, msg]);
+      }
+      planTick();
+    }
+    function startTicks(age) {
+      stopTicks();
+      tickSince = Date.now() - age;
+      tickNext = Math.max(0, Math.ceil(age / s.tick - 1e-9)); // the first tick that is not in the past (0 = right now)
+      planTick();
+    }
+
+    /** age: how long the state has lasted (ms); undefined = find it in the schedule. */
+    function refresh(st, age) {
+      const prev = last;
       showStatus(st);
       publish(st);
       last = st;
+      if (!s.tick) return;
+      if (!ticking(st)) stopTicks();
+      else if (!prev || !ticking(prev) || prev.level !== st.level || !tickTimer) startTicks(age === undefined ? stateAge(st) : age);
     }
 
     function message(msg, st) {
@@ -190,11 +254,12 @@ module.exports = function (RED) {
     function tick() {
       const st = compute();
       const changed = !last || last.level !== st.level;
-      refresh(st);
+      refresh(st, module.exports.now().getTime() % 60000); // a change from the schedule happened at hh:mm:00
       if (changed) node.send(message({}, st));
     }
 
     node._tick = tick; // for tests
+    node._ticks = () => ({ since: tickSince, next: tickNext, running: !!tickTimer });
 
     function plan() {
       const ms = 60000 - (Date.now() % 60000) + 20;
@@ -251,7 +316,7 @@ module.exports = function (RED) {
       }
 
       const st = compute();
-      refresh(st);
+      refresh(st, 0);
       send(message(msg, st));
       done();
     });
@@ -259,6 +324,7 @@ module.exports = function (RED) {
     node.on('close', (removed, done) => {
       if (timer) clearTimeout(timer);
       if (startTimer) clearTimeout(startTimer);
+      stopTicks();
       timer = null;
       startTimer = null;
       done();

@@ -381,7 +381,11 @@
       inputs: 1,
       outputs: 1,
       inputLabels: 'any message = current state · "on" / "off" / "toggle" / msg.level / "auto" · "enable" / "disable" · msg.schedule',
-      outputLabels: 'msg.payload = the state (number, value, name, all of them or true/false) on every change',
+      outputLabels: function (i) {
+        return i === 0
+          ? 'msg.payload = the state (number, value, name, all of them or true/false) on every change'
+          : 'tick every ' + this.tickEvery + ' ' + (this.tickUnit || 'min') + ' – ON/OFF: timestamp while ON, more states: the value again';
+      },
       defaults: {
         name: { value: '' },
         schedule: {
@@ -417,6 +421,15 @@
         outputType: { value: 'bool' },
         topic: { value: '' },
         sendOnStart: { value: true },
+        tick: { value: false },
+        tickEvery: {
+          value: 1,
+          validate: function (v) {
+            return !$('#node-input-tick').is(':checked') && !this.tick ? true : Number(v) > 0;
+          },
+        },
+        tickUnit: { value: 'min' },
+        outputs: { value: 1 },
         lang: { value: 'auto' },
         variableName: { value: '' },
         scope: { value: 'global' },
@@ -592,6 +605,17 @@
           .trigger('change');
 
         $('#node-input-outputType, #node-input-sendOnStart').on('change', summary);
+        // tick (2nd output); older nodes have no tick fields
+        if (this.tickEvery === undefined || this.tickEvery === '') $('#node-input-tickEvery').val(1);
+        if (['ms', 's', 'min', 'h'].indexOf(this.tickUnit) < 0) $('#node-input-tickUnit').val('min');
+        $('#node-input-tick')
+          .on('change', function () {
+            $('.afya-wc-tick-row').toggle(this.checked);
+            summary();
+          })
+          .trigger('change');
+        $('#node-input-tickEvery').on('change keyup', summary);
+        $('#node-input-tickUnit').on('change', summary);
         name.on('change', summary);
 
         // --- states 0–15: name + value
@@ -635,6 +659,7 @@
           sel.find('option[value="bool"], option[value="str"]').prop('disabled', !two).toggle(two);
           if (!two && (sel.val() === 'bool' || sel.val() === 'str')) sel.val('num');
           $('#afya-wc-out-hint').html(two ? T('f_outHint2') : T('f_outHintMany'));
+          $('#afya-wc-tick-hint').html(two ? T('f_tickHint2') : T('f_tickHintMany'));
         }
         function statesChanged() {
           updateOutputOptions();
@@ -705,6 +730,9 @@
             periods: readPeriods(),
             outputType: $('#node-input-outputType').val(),
             sendOnStart: $('#node-input-sendOnStart').is(':checked'),
+            tick: $('#node-input-tick').is(':checked'),
+            tickEvery: Number($('#node-input-tickEvery').val()) || 1,
+            tickUnit: $('#node-input-tickUnit').val(),
             states: readStates(),
           };
         }
@@ -719,6 +747,9 @@
             $('#node-input-outputType').val(s.outputType);
           }
           if (typeof s.sendOnStart === 'boolean') $('#node-input-sendOnStart').prop('checked', s.sendOnStart);
+          if (s.tickEvery !== undefined) $('#node-input-tickEvery').val(s.tickEvery);
+          if (['ms', 's', 'min', 'h'].indexOf(s.tickUnit) >= 0) $('#node-input-tickUnit').val(s.tickUnit);
+          if (typeof s.tick === 'boolean') $('#node-input-tick').prop('checked', s.tick).trigger('change');
           $('#node-input-periodMode').trigger('change');
           zone.trigger('change');
         }
@@ -811,6 +842,10 @@
             ($('#node-input-sendOnStart').is(':checked') ? esc(T('s_afterDeploy')) : '') + esc(T('s_anyMsg'));
           const key = plainKey(name.typedInput('value'));
           text += key ? T('s_ctx', { v: name.typedInput('type') + '.' + esc(key) }) + '.' : '.';
+          if ($('#node-input-tick').is(':checked')) {
+            const every = String($('#node-input-tickEvery').val() || '').trim() + ' ' + ($('#node-input-tickUnit').val() || 'min');
+            text += T(many ? 's_tickMany' : 's_tick2', { e: esc(every) }) + '.';
+          }
           $('#afya-wc-summary').html(text);
         }
 
@@ -930,6 +965,8 @@
         $('#node-input-timezone').val(this.timezone);
         this.randomize = Math.max(0, Math.round(Number($('#node-input-randomize').val()) || 0));
         $('#node-input-randomize').val(this.randomize);
+        // the tick gets its own (2nd) output
+        $('#node-input-outputs').val($('#node-input-tick').is(':checked') ? 2 : 1);
       },
       oneditcancel: function () {
         stopClock();
@@ -1044,6 +1081,24 @@
           <label for="node-input-sendOnStart" data-t="f_sendOnStart">Send the state after deploy / restart</label>
         </div>
 
+        <div class="afya-section"><i class="fa fa-clock-o"></i> <span data-t="f_tickSection">Tick</span></div>
+        <div class="afya-check">
+          <input type="checkbox" id="node-input-tick">
+          <label for="node-input-tick" data-t="f_tick">Send a tick on a 2nd output</label>
+        </div>
+        <div class="form-row afya-wc-tick-row">
+          <label for="node-input-tickEvery"><i class="fa fa-repeat"></i> <span data-t="f_tickEvery">Every</span></label>
+          <input type="text" id="node-input-tickEvery" style="width: 80px;">
+          <select id="node-input-tickUnit" style="width: 130px; margin-left: 4px;">
+            <option value="ms" data-t="f_unitMs">milliseconds</option>
+            <option value="s" data-t="f_unitS">seconds</option>
+            <option value="min" data-t="f_unitMin">minutes</option>
+            <option value="h" data-t="f_unitH">hours</option>
+          </select>
+          <input type="hidden" id="node-input-outputs">
+        </div>
+        <div class="afya-hint afya-wc-tick-row" id="afya-wc-tick-hint"></div>
+
         <div class="afya-section"><i class="fa fa-database"></i> <span data-t="f_ctx">Context variable</span></div>
         <div class="form-row">
           <label for="node-input-variableName"><i class="fa fa-globe"></i> <span data-t="f_variable">Variable</span></label>
@@ -1109,6 +1164,18 @@
       <code>next { level, name, value, state, date, time, label, inMinutes }</code>,
       <code>scheduledLevel, enabled, active, periodChange, timezone, localTime, randomize</code>.</dd>
   </dl>
+  <p><b>2nd output – tick</b> (with <i>Send a tick on a 2nd output</i>): every N milliseconds, seconds, minutes or hours,
+    counted from the start of the current period – e.g. 8:00–18:00 every 2 h → 8:00, 10:00, 12:00, 14:00, 16:00
+    (also after a restart in the middle of the period).</p>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number | any</span></dt>
+    <dd>Node with states 0 and 1: ticks only while <b>ON</b>, <code>payload</code> = timestamp (like an inject) – e.g. to poll KSeF.
+      Node with more states: ticks in every state, <code>payload</code> = the value of the current state again (as chosen in <i>Payload</i>).</dd>
+    <dt>tick <span class="property-type">object</span></dt>
+    <dd><code>{ n, every, since }</code> – number of the tick in the period (0 = at its start), interval in ms, start of the period (ms).</dd>
+    <dt>calendar <span class="property-type">object</span></dt>
+    <dd>As on the 1st output.</dd>
+  </dl>
 
   <h3>Details</h3>
   <p><b>Current time</b> (top of the dialog, read only) ticks live with the clock of the Node-RED server in the time zone the
@@ -1133,6 +1200,10 @@
   <p>Na górze okna <b>Current time</b> – bieżący czas (tylko do odczytu) z zegara serwera Node-RED w strefie, w której węzeł działa.</p>
   <p>Wejście: dowolna wiadomość – aktualny stan; <code>msg.level</code> – ręcznie stan N do najbliższej zmiany w grafiku;
     <code>on</code>/<code>off</code>/<code>toggle</code>, <code>auto</code>; <code>enable</code>/<code>disable</code>; <code>msg.schedule</code>.</p>
+  <p><b>Tik</b> (Ustawienia → Tick): drugie wyjście co N milisekund, sekund, minut albo godzin, liczone od początku bieżącego
+    okresu – np. 8:00–18:00 co 2 h → 8, 10, 12, 14, 16 (także po restarcie w środku okresu). Przy stanach 0 i 1 tik idzie tylko
+    w czasie <b>ON</b> z timestampem jak inject (np. do odpytywania KSeF); przy większej liczbie stanów w każdym stanie powtarza
+    jego wartość. <code>msg.tick = { n, every, since }</code>.</p>
 
   <p><small>Marcin Chuć · MIT</small></p>
 </script>

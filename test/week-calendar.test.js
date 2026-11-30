@@ -11,12 +11,19 @@ const at = (iso) => { clock = new Date(iso); };
 
 const SCHEDULE = [[], [], [], [], [[480, 960]], [[600, 660]], []]; // Fri 08–16, Sat 10–11
 
+// every node is closed after its test, also when the test fails (ticks would keep running)
+const opened = [];
+test.afterEach(async () => {
+  for (const n of opened.splice(0)) await n.close();
+});
+
 function setup(config) {
   const RED = createRED();
   calendar(RED);
   const node = RED.create('afya-week-calendar', {
     schedule: SCHEDULE, timezone: 'Europe/Warsaw', randomize: 0, outputType: 'bool', sendOnStart: false, lang: 'en', ...config,
   });
+  opened.push(node);
   return { RED, node };
 }
 
@@ -233,4 +240,80 @@ test('labels in Polish (lang: pl) and system language', async () => {
   assert.equal(i18n.remaining('pl', 1500), '1 dzień 1 h');
   assert.equal(i18n.remaining('en', 3000), '2 d 2 h');
   assert.equal(i18n.remaining('en', 45), '45 min');
+});
+
+const ticksOf = (node) => node.sent.filter((m) => Array.isArray(m)).map((m) => m[1]);
+
+test('tick (ON/OFF): every N while ON, payload = timestamp, counted from the start of the period', async () => {
+  at('2026-11-27T11:00:00Z'); // Fri 12:00, ON since 08:00 (4 h = 288 000 × 50 ms → a tick right now)
+  const { node } = setup({ tick: true, tickEvery: 50, tickUnit: 'ms', topic: 'ksef' });
+  const t = node._ticks();
+  assert.ok(Math.abs(Date.now() - t.since - 4 * 3600000) < 200);
+  assert.equal(t.next, 288000);
+  await sleep(180);
+  const ticks = ticksOf(node);
+  assert.ok(ticks.length >= 3 && ticks.length <= 5, `ticks: ${ticks.length}`);
+  assert.equal(typeof ticks[0].payload, 'number');
+  assert.ok(Math.abs(ticks[0].payload - Date.now()) < 1000);
+  assert.equal(ticks[0].topic, 'ksef');
+  assert.equal(ticks[0].calendar.level, 1);
+  assert.deepEqual(ticks.map((m) => m.tick.n), ticks.map((m, i) => 288000 + i));
+  // 16:00 → OFF: no more ticks, the state message goes to the 1st output
+  at('2026-11-27T15:00:00Z');
+  node._tick();
+  const count = ticksOf(node).length;
+  assert.equal(node.sent.at(-1).payload, false);
+  await sleep(150);
+  assert.equal(ticksOf(node).length, count);
+  assert.equal(node._ticks().running, false);
+  await node.close();
+});
+
+test('tick every 2 h from 08:00: after a restart at 09:30 the next one is at 10:00', async () => {
+  at('2026-11-27T08:30:00Z'); // Fri 09:30
+  const { node } = setup({ tick: true, tickEvery: 2, tickUnit: 'h' });
+  const t = node._ticks();
+  assert.equal(t.next, 1); // 08:00 + 1 × 2 h = 10:00
+  assert.ok(Math.abs(Date.now() - t.since - 90 * 60000) < 200);
+  assert.equal(t.running, true);
+  assert.equal(ticksOf(node).length, 0);
+  await node.close();
+  assert.equal(node._ticks().running, false);
+});
+
+test('tick with more states: the value of the current state again every N (also state 0)', async () => {
+  at('2026-11-27T05:00:00Z'); // Fri 06:00 → state 0
+  const { node } = setup({
+    schedule: [[], [], [], [], [[480, 960, 1], [960, 1080, 2]], [], []],
+    states: [{ name: 'eco', value: '20', vt: 'num' }, { name: 'comfort', value: '22', vt: 'num' }, { name: 'warm', value: '23', vt: 'num' }],
+    outputType: 'value', tick: true, tickEvery: 50, tickUnit: 'ms',
+  });
+  await sleep(130);
+  const ticks = ticksOf(node);
+  assert.ok(ticks.length >= 2, `ticks: ${ticks.length}`);
+  assert.ok(ticks.every((m) => m.payload === 20 && m.calendar.name === 'eco'));
+  at('2026-11-27T07:00:00Z'); // 08:00 → comfort: ticks start again from the change
+  node._tick();
+  assert.equal(node.sent.filter((m) => !Array.isArray(m)).at(-1).payload, 22);
+  await sleep(80);
+  assert.equal(ticksOf(node).at(-1).payload, 22);
+  assert.equal(ticksOf(node).find((m) => m.payload === 22).tick.n, 0);
+  await node.close();
+});
+
+test('tick: manual on starts it at once, auto stops it; a too short interval is a config error', async () => {
+  at('2026-11-27T19:00:00Z'); // Fri 20:00 → OFF
+  const { node } = setup({ tick: true, tickEvery: 1, tickUnit: 'min' });
+  assert.equal(node._ticks().running, false);
+  await node.receive({ payload: 'on' });
+  await sleep(30);
+  assert.equal(ticksOf(node).length, 1);
+  assert.equal(ticksOf(node)[0].tick.n, 0);
+  assert.equal(node._ticks().running, true);
+  await node.receive({ payload: 'auto' });
+  assert.equal(node._ticks().running, false);
+  await node.close();
+  assert.match(calendar.settings({ schedule: SCHEDULE, tick: true, tickEvery: 10, tickUnit: 'ms' }).error, /50 ms/);
+  assert.equal(calendar.settings({ schedule: SCHEDULE, tick: true, tickEvery: 2, tickUnit: 'h' }).tick, 7200000);
+  assert.equal(calendar.settings({ schedule: SCHEDULE }).tick, 0);
 });
